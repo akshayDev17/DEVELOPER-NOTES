@@ -12,16 +12,18 @@ Consider a `User` class that currently handles both user data management and sen
 **Drawback if Not Applied:**  
 If both responsibilities remain in one class, changes to email sending (e.g., switching email providers) risk breaking user data logic. The class becomes harder to maintain and test due to mixed responsibilities.
 
+- similarly, w.r.t. the above article, the Invoice printing logic shouldn't be part of the invoice class, because lets assume that the invoice printing logic is highly structured, with those hyphens and pipe characters, extremely complex.
+- now when this printing logic needs some change (due to feature request), Invoice class would be changed if SRP hadn't had been applied.
+- when invoice printing logic is separate (`InvoicePrinter` class) ---> feature request to change printing logic ---> `InvoicePrinter` edited, no edits to `Invoice`.
+
 ---
 
 ## Open/Closed Principle (OCP)
-
-**Benefit Example:**  
-Suppose you have a `Shape` interface with a method `draw()`. You implement `Circle` and `Rectangle` classes. Later, to add a new shape like `Triangle`, you simply create a new class implementing `Shape` without modifying existing code.
-
-**Drawback if Not Applied:**  
-If you modify existing classes to add new shapes, you risk introducing bugs and breaking tested functionality. The system becomes fragile and difficult to extend.
-
+- open for extension (new functionality), closed for modification (class modification) ~ **add new code while not touching existing code** (touching existing code $\rightarrow$ bug introduction).
+- **Benefit Example**
+    - Suppose you have a `Shape` interface with a method `draw()`. You implement `Circle` and `Rectangle` classes. Later, to add a new shape like `Triangle`, you simply create a new class implementing `Shape` without modifying existing code.
+- **Drawback if Not Applied** 
+    - If you modify existing classes to add new shapes, you risk introducing bugs and breaking tested functionality. The system becomes fragile and difficult to extend.
 ---
 
 ## Liskov Substitution Principle (LSP)
