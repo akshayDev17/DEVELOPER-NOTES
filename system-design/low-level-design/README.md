@@ -471,6 +471,55 @@ flowchart TD
 * **Data Transfer Objects (DTOs)** vs **Domain Entities**.
 * **In-Memory Indexing**: Using HashMaps, TreeMaps, and Tries for sub-millisecond querying in machine coding rounds.
 
+#### The Dependency Rule (Why Layering Matters)
+
+> Source code dependencies must point **inward only**. The domain layer knows nothing about the database, the framework, or the transport protocol. This is what makes a machine-coding solution swappable from an in-memory `Map` to Postgres without touching business logic — and it is the single most common thing interviewers probe when they ask *"what if we moved this to a real database?"*
+
+```mermaid
+flowchart LR
+    C["<b>Controller / API</b><br/>Parses requests, validates<br/>input, maps DTO to domain"] --> S["<b>Service / Manager</b><br/>Business workflows,<br/>transactions, orchestration"]
+    S --> R["<b>Repository (Interface)</b><br/>Storage abstraction —<br/>defined in the domain"]
+    S --> D["<b>Domain Entities</b><br/>Pure business models,<br/>zero external dependencies"]
+    R -.implemented by.-> IMPL["<b>InMemoryRepository</b> (interview)<br/><b>SqlRepository</b> (production)"]
+```
+
+**Interview payoff**: when asked to add persistence, you point at the `Repository` interface and say *"only the implementation changes"* — that is a live demonstration of DIP from Phase 1.
+
+#### Architecture & Layering
+
+| Resource | Length / Views | Covers |
+| :--- | :--- | :--- |
+| 📺 [Drawing Boxes - Hexagonal, Onion & Clean Architecture](https://www.youtube.com/watch?v=JubdZIdLQ4M) | 5m · ~99k | **Start here.** All three variants contrasted in one diagram |
+| 📺 [Amichai Mantinband - Understand Clean Architecture in 7 Minutes](https://www.youtube.com/watch?v=1OLSE6tX71Y) | 7m · ~217k | The dependency rule and layer responsibilities |
+| 📺 [Alex Hyett - Hexagonal Architecture: What You Need To Know](https://www.youtube.com/watch?v=bDWApqAUjEI) | 8m · ~189k | Ports & adapters framing |
+| 📺 [Robert C. Martin - Clean Architecture and Design](https://www.youtube.com/watch?v=Nsjsiz2A9mg) | 59m · ~284k | The original argument from Uncle Bob himself |
+| 📺 [CodeOpinion - Vertical Slice Architecture, not Layers!](https://www.youtube.com/watch?v=L2Wnq0ChAIA) | 46m · ~149k | **The counter-argument** — when layering is over-engineering |
+
+#### Repository, Service & DTO Layers
+
+| Resource | Length / Views | Covers |
+| :--- | :--- | :--- |
+| 📺 [Daniel Smidstrup - Controller-Service-Repository in Spring Boot](https://www.youtube.com/watch?v=D44si7o4ndg) | 8m · ~37k | The exact three-layer split, with code |
+| 📺 [Patrick God - The Repository Pattern Explained](https://www.youtube.com/watch?v=Wiy54682d1w) | 13m · ~92k | Storage abstraction with code examples |
+| 📺 [Java Guides - Understanding the DTO Pattern in 4 Minutes](https://www.youtube.com/watch?v=MAIkC9KctVw) | 4m · ~94k | DTO vs entity, and why you separate them |
+| 📺 [CodeSnippet - Layered Architecture in Spring Boot](https://www.youtube.com/watch?v=Kzrm-BdLckE) | 22m · ~69k | Longer walkthrough of the same stack |
+
+#### API Contract Design
+
+| Resource | Length / Views | Covers |
+| :--- | :--- | :--- |
+| 📺 [Hello Interview - API Design in System Design Interviews (Meta Staff)](https://www.youtube.com/watch?v=DQ57zYedMdQ) | 29m · ~265k | **Interview-framed**: REST vs GraphQL vs RPC, pagination |
+| 📺 [ByteByteGo - Good APIs vs Bad APIs: 7 Tips for API Design](https://www.youtube.com/watch?v=_gQaygjm_hg) | 6m · ~335k | Naming, idempotency, versioning in brief |
+| 📺 [ByteMonk - 9 Must-Know REST API Design Principles](https://www.youtube.com/watch?v=pJ83mmqcvoQ) | 10m · ~120k | Resource modelling and status-code discipline |
+
+#### Schema Design & Normalization
+
+| Resource | Length / Views | Covers |
+| :--- | :--- | :--- |
+| 📺 [Decomplexify - Learn Database Normalization (1NF → 5NF)](https://www.youtube.com/watch?v=GFQaEYEc8_8) | 29m · ~3.17M | The clearest normalization explanation on YouTube |
+| 📺 [Gate Smashers - Introduction to the ER Model](https://www.youtube.com/watch?v=gbVev8RuZLg) | 9m · ~3.24M | Entity-relationship modelling basics |
+| 📺 [freeCodeCamp - Database Design Full Course](https://www.youtube.com/watch?v=ztHopE5Wnpc) | 8h 07m · ~3.25M | Reference course — dip in by chapter, don't watch linearly |
+
 ---
 
 ### Phase 6: The 7-Step LLD Interview Execution Blueprint

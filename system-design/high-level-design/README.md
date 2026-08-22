@@ -376,59 +376,228 @@ mindmap
     E-Commerce & High Throughput
       Amazon Flash Sale / Ticketmaster
       Stripe Payment Gateway
-      Distributed Rate Limiter
+      Stock Exchange / Trading
     Infrastructure & Telemetry
       Distributed Logging (Datadog/ELK)
       Metrics Aggregator (Prometheus)
       Distributed Unique ID Generator (Snowflake)
+      Distributed Rate Limiter
+      Consistent Hashing & Sharding
 ```
 
-### Problem Deep Dives
+### Problem Deep Dives (31 Classic HLD Interview Systems with Video Evidence)
 
-#### 1. Social & Feed Systems
-* **Twitter / X News Feed**:
-  * *Core Challenge*: Fanout architecture (Fanout-on-write vs Fanout-on-read for high-follower celebrity accounts like Elon Musk).
-  * *Key Tech*: Redis Timeline Cache, Inverted Fanout Worker, Kafka event pipeline.
-* **Instagram / Pinterest**:
-  * *Core Challenge*: High-throughput photo uploads, metadata storage, image resizing, CDN delivery, feed generation.
+> Every system below includes the core architectural challenge, key technologies, and verified top-tier YouTube walkthroughs with **>10,000 views** (many with 100,000 to 2,000,000+ views).
 
-#### 2. Streaming & Media
-* **Netflix / YouTube Video Streaming**:
-  * *Core Challenge*: Video chunking, adaptive bitrate streaming (HLS / DASH), distributed transcoding pipeline, CDN edge PoP caching.
-* **Live Streaming (Twitch / Live Events)**:
-  * *Core Challenge*: Sub-second latency, WebRTC / RTMP ingestion, chat room synchronization for 1M concurrent viewers.
+---
 
-#### 3. Storage, File Systems & Search
-* **Dropbox / Google Drive**:
-  * *Core Challenge*: Chunk-based file deduplication, delta sync, block storage (S3), metadata sync server, conflict resolution.
-* **Typeahead / Autocomplete Suggestion**:
-  * *Core Challenge*: Trie data structure serialized in memory, top-$K$ prefix query caching, frequency map updates via MapReduce / Spark.
-* **Web Crawler**:
-  * *Core Challenge*: URL Frontier queue, DNS caching, politeness delay, HTML parsing, deduplication via Bloom Filters.
+#### 1. Social, Feed & Recommendation Systems (5 Systems)
 
-#### 4. Messaging & Real-Time Collaboration
-* **WhatsApp / Telegram (1-to-1 & Group Chat)**:
-  * *Core Challenge*: WebSockets connection manager, push notification service, offline message queuing, end-to-end encryption keys.
-* **Google Docs (Collaborative Text Editing)**:
-  * *Core Challenge*: Operational Transformation (OT) vs Conflict-free Replicated Data Types (CRDTs), central state synchronization.
+* **1. Twitter / X News Feed**:
+  * *Core Challenge*: Fanout architecture — Fanout-on-write (precomputed timelines) vs Fanout-on-read (pull at query time) for high-follower celebrity accounts.
+  * *Key Tech*: Redis Timeline Cache, Fanout Worker pool, Kafka event pipeline, hybrid fanout for celebrity users.
+  * 📺 **YouTube**: [NeetCode - Design Twitter](https://www.youtube.com/watch?v=o5n85GRKuzk) *(~665k+ views, 100% Free)*
+  * 📺 **YouTube**: [Hello Interview - Design Twitter Walkthrough](https://www.youtube.com/watch?v=Nfa-uUHuFHg) *(~290k+ views, 100% Free)*
 
-#### 5. Geolocation, Spatial & Ride-Hailing
-* **Uber / Lyft Ride Dispatching**:
-  * *Core Challenge*: Spatial indexing (Uber H3 / Google S2 / Geohash / QuadTree), real-time driver location updates (every 4s), matching engine.
-* **Nearby Places / Yelp Proximity Search**:
-  * *Core Challenge*: QuadTree vs Geohash database indexing, read-heavy spatial filtering, radius queries.
+* **2. Instagram / Pinterest Media Feed**:
+  * *Core Challenge*: High-throughput photo uploads, metadata storage, async image resizing, CDN delivery, feed ranking.
+  * *Key Tech*: S3 blob storage, CDN edge caching, sharded metadata DB, async transcode workers.
+  * 📺 **YouTube**: [Gaurav Sen - Designing Instagram: News Feed System Design](https://www.youtube.com/watch?v=QmX2NPkJTKg) *(~751k+ views, 100% Free)*
 
-#### 6. E-Commerce, Payments & High-Concurrency Systems
-* **Amazon Flash Sale / Ticketmaster (Hot Seat Booking)**:
-  * *Core Challenge*: Zero double-booking, distributed seat locking with TTL in Redis, database write serialization, virtual waiting queue.
-* **Payment Gateway / Digital Wallet**:
-  * *Core Challenge*: Exactly-once transaction processing, idempotency keys, double-entry bookkeeping ledger, distributed reconciliation.
+* **3. Facebook News Feed & Social Graph**:
+  * *Core Challenge*: Ranking model on top of fanout, friend-graph traversal, edge storage for likes/comments at billions scale.
+  * *Key Tech*: Graph store (TAO-like), ranking service, feed aggregator, denormalized edge caches.
+  * 📺 **YouTube**: [Hello Interview - Design FB News Feed (ex-Meta Senior Manager)](https://www.youtube.com/watch?v=Qj4-GruzyDU) *(~124k+ views, 100% Free)*
 
-#### 7. Infrastructure, Telemetry & Core Systems
-* **Distributed Unique ID Generator (Twitter Snowflake)**:
-  * *Core Challenge*: 64-bit globally unique IDs, time-sortable: Epoch timestamp (41 bits) + Datacenter ID (5 bits) + Machine ID (5 bits) + Sequence number (12 bits).
-* **Distributed Rate Limiter**:
-  * *Core Challenge*: Redis + Lua script for atomic sliding window counters, local in-memory token bucket + centralized sync.
+* **4. TikTok Recommendation Stream**:
+  * *Core Challenge*: ML-driven "For You" ranking, video prefetch for instant playback, engagement signal ingestion at massive write volume.
+  * *Key Tech*: Feature store, candidate generation + ranking pipeline, CDN prefetch, Kafka signal stream.
+  * 📺 **YouTube**: [Gaurav Sen & sudocode - TikTok Architecture](https://www.youtube.com/watch?v=07BVxmVFDGY) *(~956k+ views, 100% Free)*
+  * 📺 **YouTube**: [Exponent - Design TikTok Mock Interview (Google TPM)](https://www.youtube.com/watch?v=Z-0g_aJL5Fw) *(~660k+ views, 100% Free)*
+
+* **5. Ad Click Aggregator (Real-Time Analytics)**:
+  * *Core Challenge*: Ingesting millions of click events/sec, near-real-time aggregation, exactly-once counting, handling late-arriving events.
+  * *Key Tech*: Kafka ingestion, Flink/Spark streaming windows, OLAP store (Druid/ClickHouse), idempotent event IDs.
+  * 📺 **YouTube**: [Hello Interview - Design an Ad Click Aggregator (ex-Meta Staff)](https://www.youtube.com/watch?v=Zcv_899yqhI) *(~247k+ views, 100% Free)*
+
+---
+
+#### 2. Streaming, Media & Content Delivery (4 Systems)
+
+* **6. YouTube / Video Sharing Platform**:
+  * *Core Challenge*: Upload pipeline, distributed transcoding into multiple bitrates, adaptive bitrate streaming (HLS/DASH), CDN PoP distribution.
+  * *Key Tech*: Chunked upload, transcoding worker farm, S3 + CDN, metadata sharding, view-count aggregation.
+  * 📺 **YouTube**: [NeetCode - Design YouTube](https://www.youtube.com/watch?v=jPKTo1iGQiE) *(~545k+ views, 100% Free)*
+
+* **7. Netflix Video Processing & Delivery**:
+  * *Core Challenge*: Shot-based encoding, per-title bitrate ladders, Open Connect ISP-embedded caches, pre-positioning content at the edge.
+  * *Key Tech*: Chunked parallel encoding, S3 storage, Open Connect Appliances, regional pre-warming.
+  * 📺 **YouTube**: [Gaurav Sen - How Netflix Onboards New Content: Video Processing at Scale](https://www.youtube.com/watch?v=x9Hrn0oNmJM) *(~448k+ views, 100% Free)*
+  * 📺 **YouTube**: [Cloud With Raj - Netflix / Prime Video VOD System Design on AWS](https://www.youtube.com/watch?v=7hZXBrI2TjY) *(~83k+ views, 100% Free)*
+
+* **8. Live Streaming (Twitch / YouTube Live)**:
+  * *Core Challenge*: Sub-second glass-to-glass latency, RTMP/WebRTC ingestion, live transcoding, chat sync for 1M+ concurrent viewers.
+  * *Key Tech*: RTMP ingest edge, LL-HLS segments, WebSocket chat fanout, viewer-count approximation.
+  * 📺 **YouTube**: [ByteByteGo - How Does a Live Streaming Platform Work?](https://www.youtube.com/watch?v=7AMRfNKwuYo) *(~270k+ views, 100% Free)*
+  * 📺 **YouTube**: [ByteMonk - How Video Streaming Works](https://www.youtube.com/watch?v=kCAXpAikMVc) *(~133k+ views, 100% Free)*
+
+* **9. Spotify / Audio Streaming**:
+  * *Core Challenge*: Low-latency audio delivery, playlist & library storage, offline sync, recommendation pipeline.
+  * *Key Tech*: CDN audio chunks, Cassandra playlist store, client-side prefetch cache.
+  * 📺 **YouTube**: [IGotAnOffer - Google Interview: Design Spotify (ex-Google EM)](https://www.youtube.com/watch?v=_K-eupuDVEc) *(~1.67M+ views, 100% Free)*
+
+---
+
+#### 3. Storage, File Systems & Search (6 Systems)
+
+* **10. Dropbox / Google Drive**:
+  * *Core Challenge*: Chunk-based deduplication, delta sync (only changed blocks), metadata/block service split, multi-device conflict resolution.
+  * *Key Tech*: Content-addressed chunk store on S3, metadata DB, sync notification service, Merkle-style file manifests.
+  * 📺 **YouTube**: [Hello Interview - Design Dropbox / Google Drive (ex-Meta Staff)](https://www.youtube.com/watch?v=_UZ1ngy-kOI) *(~386k+ views, 100% Free)*
+  * 📺 **YouTube**: [Tech Dummies - Dropbox / Google Drive System Design](https://www.youtube.com/watch?v=U0xTu6E2CT8) *(~281k+ views, 100% Free)*
+
+* **11. Web Crawler / Search Engine**:
+  * *Core Challenge*: URL Frontier prioritization, politeness delay per domain, DNS caching, duplicate detection via Bloom Filters, inverted index build.
+  * *Key Tech*: Distributed frontier queue, Bloom Filter dedup, MapReduce index pipeline, PageRank-style scoring.
+  * 📺 **YouTube**: [Interview Pen - Design a Basic Search Engine (Google / Bing)](https://www.youtube.com/watch?v=0LTXCcVRQi0) *(~466k+ views, 100% Free)*
+  * 📺 **YouTube**: [ByteByteGo - How Search Really Works](https://www.youtube.com/watch?v=TByRaraQqW4) *(~85k+ views, 100% Free)*
+
+* **12. Typeahead / Autocomplete Suggestion**:
+  * *Core Challenge*: Trie serialized in memory, top-$K$ prefix caching, frequency updates without blocking reads, sub-50ms p99.
+  * *Key Tech*: Sharded Trie service, top-K precomputed per node, offline MapReduce/Spark frequency aggregation.
+  * 📺 **YouTube**: [Tech Dummies - Amazon Interview: Type-ahead / Auto Suggestions](https://www.youtube.com/watch?v=xrYTjaK5QVM) *(~160k+ views, 100% Free)*
+  * 📺 **YouTube**: [The Tech Granth - Google Autocomplete / Typeahead with TRIE](https://www.youtube.com/watch?v=jFOR1LBEUgM) *(~19k+ views, 100% Free)*
+
+* **13. Distributed Key-Value Store (DynamoDB / Cassandra)**:
+  * *Core Challenge*: Consistent hashing ring, quorum reads/writes ($R + W > N$), vector clocks vs LWW conflict resolution, gossip membership, hinted handoff.
+  * *Key Tech*: Virtual nodes, Merkle tree anti-entropy repair, tunable consistency levels.
+  * 📺 **YouTube**: [Exponent - Design a Key-Value Store (Microsoft SWE)](https://www.youtube.com/watch?v=6fOoXT1HYxk) *(~92k+ views, 100% Free)*
+  * 📺 **YouTube**: [Arpit Bhayani - Amazon DynamoDB Paper Explained](https://www.youtube.com/watch?v=LnqKfLcszEg) *(~93k+ views, 100% Free)*
+
+* **14. URL Shortener (TinyURL / Bitly)**:
+  * *Core Challenge*: Base62 encoding vs hash collision handling, ID generation at scale, read-heavy 100:1 ratio, custom alias conflicts, click analytics.
+  * *Key Tech*: Counter/Snowflake-based ID → Base62, KV store, aggressive CDN + Redis caching, async analytics pipeline.
+  * 📺 **YouTube**: [NeetCodeIO - Design a URL Shortener (Bitly)](https://www.youtube.com/watch?v=qSJAvd5Mgio) *(~139k+ views, 100% Free)*
+  * 📺 **YouTube**: [ByteByteGo - How Does a URL Shortener Work?](https://www.youtube.com/watch?v=HHUi8F_qAXM) *(~181k+ views, 100% Free)*
+
+* **15. Object Storage Service (S3-like Blob Store)**:
+  * *Core Challenge*: Flat key namespace over a distributed block layer, metadata/data tier separation, multipart upload of large objects, erasure coding for durability, prefix hot-spotting on partitions.
+  * *Key Tech*: Content-addressed chunk store, sharded metadata index, erasure coding (Reed-Solomon), presigned URLs, background checksum scrubbing & repair.
+  * 📺 **YouTube**: [ShowOffer - Design an S3-like File System (frequently asked at Databricks)](https://www.youtube.com/watch?v=BS_noBr-UlI) *(~130k+ views, 100% Free)*
+  * 📺 **YouTube**: [Hello Interview - Object Storage in System Design Interviews (ex-Meta Staff)](https://www.youtube.com/watch?v=RvaMHMxHjp4) *(~87k+ views, 100% Free)*
+  * 📺 **YouTube**: [ByteMonk - How Amazon S3 Achieves 11 Nines of Durability](https://www.youtube.com/watch?v=DaHmxRg2GWc) *(~64k+ views, erasure coding & metadata/data split)*
+
+---
+
+#### 4. Messaging & Real-Time Collaboration (4 Systems)
+
+* **16. WhatsApp / Telegram Chat**:
+  * *Core Challenge*: Persistent WebSocket connection manager, presence/last-seen, offline message queue, group fanout, E2E encryption key exchange.
+  * *Key Tech*: Connection gateway sharded by user ID, message store (Cassandra), push notification bridge (APNs/FCM).
+  * 📺 **YouTube**: [Gaurav Sen - WhatsApp System Design: Chat Messaging Systems](https://www.youtube.com/watch?v=vvhC64hQZMk) *(~2.08M+ views, 100% Free)*
+  * 📺 **YouTube**: [Hello Interview - Design WhatsApp (ex-Meta Senior Manager)](https://www.youtube.com/watch?v=cr6p0n0N-VA) *(~305k+ views, 100% Free)*
+
+* **17. Google Docs (Collaborative Text Editing)**:
+  * *Core Challenge*: Concurrent edit convergence — Operational Transformation (OT) vs CRDTs, cursor presence, offline edit merge.
+  * *Key Tech*: OT server-side transform, or CRDT (RGA/LSEQ) peer merge, WebSocket document sessions, periodic snapshotting.
+  * 📺 **YouTube**: [NeetCodeIO - Design Google Docs](https://www.youtube.com/watch?v=9JKBlkwg0yM) *(~108k+ views, 100% Free)*
+  * 📺 **YouTube**: [Jordan has no life - Design Google Docs / Real-Time Text Editor](https://www.youtube.com/watch?v=YCjVIDv0zQY) *(~60k+ views, 100% Free)*
+  * 📺 **YouTube**: [Martin Kleppmann - Distributed Systems 8.1: Collaboration Software](https://www.youtube.com/watch?v=OqqliwwG0SM) *(~29k+ views, academic rigor on OT/CRDT)*
+
+* **18. Distributed Message Queue (Kafka-scale Broker)**:
+  * *Core Challenge*: Append-only partitioned commit log, consumer group offset tracking, replication & ISR, exactly-once semantics.
+  * *Key Tech*: Leader/follower partition replication, zero-copy transfer, offset commit log, retention policies.
+  * 📺 **YouTube**: [System Design Interview - Distributed Message Queue](https://www.youtube.com/watch?v=iJLL-KPqBpM) *(~328k+ views, 100% Free)*
+  * 📺 **YouTube**: [Gaurav Sen - What is a Message Queue and Where is it Used?](https://www.youtube.com/watch?v=oUJbuFMyBDk) *(~1.19M+ views, 100% Free)*
+
+* **19. Notification Service (Multi-Channel Push)**:
+  * *Core Challenge*: Multi-channel dispatch (Push/SMS/Email), delivery retries with backoff, deduplication, user preference & rate control, priority queues.
+  * *Key Tech*: Kafka job queue, per-channel worker pools, DLQ for poison messages, template service, idempotency keys.
+  * 📺 **YouTube**: [System Design Interview - Notification Service](https://www.youtube.com/watch?v=bBTPZ9NdSk8) *(~294k+ views, 100% Free)*
+
+---
+
+#### 5. Geolocation, Spatial & Logistics (4 Systems)
+
+* **20. Uber / Lyft Ride Dispatching**:
+  * *Core Challenge*: Spatial indexing (H3 / S2 / Geohash / QuadTree), driver location writes every 4s, matching engine, surge pricing, trip state machine.
+  * *Key Tech*: Geo-sharded location service, Redis geo-index, WebSocket driver channel, matching worker.
+  * 📺 **YouTube**: [Hello Interview - Design Uber (ex-Meta Staff Engineer)](https://www.youtube.com/watch?v=lsKU38RKQSo) *(~532k+ views, 100% Free)*
+  * 📺 **YouTube**: [Gaurav Sen - Designing a Location Database: QuadTrees & Hilbert Curves](https://www.youtube.com/watch?v=OcUKFIjhKu0) *(~278k+ views, 100% Free)*
+
+* **21. Proximity Service / Yelp Nearby Places**:
+  * *Core Challenge*: QuadTree vs Geohash vs PostGIS indexing trade-offs, read-heavy radius queries, index rebuild on business updates.
+  * *Key Tech*: Geohash prefix index, read replicas, Elasticsearch geo-queries, CDN-cached static business data.
+  * 📺 **YouTube**: [ByteByteGo - FAANG Interview: Design a Location-Based Service (Yelp, Google Places)](https://www.youtube.com/watch?v=M4lR_Va97cQ) *(~579k+ views, 100% Free)*
+  * 📺 **YouTube**: [InterviewWithBunny - Design Proximity Search: QuadTree vs Geohash vs PostGIS](https://www.youtube.com/watch?v=6K6ihHNkO_0) *(~12k+ views, 100% Free)*
+
+* **22. Food Delivery (DoorDash / Swiggy / Zomato)**:
+  * *Core Challenge*: Three-sided marketplace (customer/restaurant/courier), live courier tracking over WebSockets, ETA prediction, order state machine.
+  * *Key Tech*: Geo-hashing for courier assignment, WebSocket location stream, order saga with compensating transactions.
+  * 📺 **YouTube**: [Gaurav Sen - System Design of DoorDash: Geo-Hashing & WebSockets](https://www.youtube.com/watch?v=iRhSAR3ldTw) *(~134k+ views, 100% Free)*
+  * 📺 **YouTube**: [The Tech Granth - Zomato / Swiggy System Design](https://www.youtube.com/watch?v=uBn03yKnlT4) *(~69k+ views, 100% Free)*
+
+* **23. Google Maps / Route Planning**:
+  * *Core Challenge*: Road graph partitioning, contraction hierarchies for fast shortest-path, live traffic ingestion, ETA recomputation.
+  * *Key Tech*: Tiled graph storage, precomputed shortcuts, traffic telemetry stream, tile CDN.
+  * 📺 **YouTube**: [ByteByteGo - Design a Location-Based Service (spatial indexing foundation)](https://www.youtube.com/watch?v=M4lR_Va97cQ) *(~579k+ views, 100% Free)*
+  * 📺 **YouTube**: [Gaurav Sen - QuadTrees & Hilbert Curves for Spatial Data](https://www.youtube.com/watch?v=OcUKFIjhKu0) *(~278k+ views, 100% Free)*
+
+---
+
+#### 6. E-Commerce, Payments & High-Concurrency (4 Systems)
+
+* **24. Ticketmaster / Flash Sale (Hot Seat Booking)**:
+  * *Core Challenge*: Zero double-booking under extreme contention, distributed seat lock with TTL, virtual waiting room, write serialization on hot rows.
+  * *Key Tech*: Redis lock with TTL, optimistic concurrency / `SELECT FOR UPDATE`, queue-based admission control.
+  * 📺 **YouTube**: [Hello Interview - Design Ticketmaster (ex-Meta Staff Engineer)](https://www.youtube.com/watch?v=fhdPyoO6aXI) *(~887k+ views, 100% Free)*
+  * 📺 **YouTube**: [Jordan has no life - Design Ticketmaster / StubHub](https://www.youtube.com/watch?v=sMgxHf9AU_U) *(~36k+ views, 100% Free)*
+
+* **25. Payment Gateway / Stripe-scale Processing**:
+  * *Core Challenge*: Exactly-once transaction semantics, idempotency keys, double-entry ledger, PSP failover routing, reconciliation jobs.
+  * *Key Tech*: Idempotency key store, append-only ledger, saga orchestration, async settlement reconciliation.
+  * 📺 **YouTube**: [Code with Lucian - Design a Payment System](https://www.youtube.com/watch?v=olfaBgJrUBI) *(~708k+ views, 100% Free)*
+  * 📺 **YouTube**: [Arpit Bhayani - Build a Robust Payments Service using Idempotency Keys](https://www.youtube.com/watch?v=m6DtqSb1BDM) *(~65k+ views, 100% Free)*
+
+* **26. E-Commerce Platform (Amazon Catalog & Checkout)**:
+  * *Core Challenge*: Inventory consistency across warehouses, cart persistence, catalog search, order orchestration across services.
+  * *Key Tech*: Elasticsearch catalog index, inventory reservation with TTL, order saga, CDC to search index.
+  * 📺 **YouTube**: [ByteMonk - Global Payment Processing / PayPal Architecture](https://www.youtube.com/watch?v=7MXV7RfNtv0) *(~145k+ views, 100% Free)*
+  * 📺 **YouTube**: [Think Software - Payment Gateway & Stripe Product Design](https://www.youtube.com/watch?v=_hfPnViI_N8) *(~78k+ views, 100% Free)*
+
+* **27. Stock Exchange / Low-Latency Trading**:
+  * *Core Challenge*: Microsecond-latency order matching, price-time priority, deterministic sequencing, market data fanout.
+  * *Key Tech*: In-memory order book, single-writer sequencer, kernel bypass networking, event-sourced replay.
+  * 📺 **YouTube**: [Jordan has no life - Low Latency Stock Exchange Design Deep Dive](https://www.youtube.com/watch?v=erusCJu6CQY) *(~35k+ views, 100% Free)*
+
+---
+
+#### 7. Infrastructure, Telemetry & Core Primitives (4 Systems)
+
+* **28. Distributed Rate Limiter**:
+  * *Core Challenge*: Atomic counter updates across nodes, algorithm choice (Token Bucket / Sliding Window Log / Sliding Window Counter), local vs centralized state sync.
+  * *Key Tech*: Redis + Lua atomic scripts, local in-memory bucket with async sync, per-user/per-IP key sharding.
+  * 📺 **YouTube**: [System Design Interview - Rate Limiting (Local & Distributed)](https://www.youtube.com/watch?v=FU4WlwfS3G0) *(~341k+ views, 100% Free)*
+  * 📺 **YouTube**: [Tech Dummies - Rate Limiting: Token Bucket, Leaky Bucket, Sliding Logs](https://www.youtube.com/watch?v=mhUQe4BKZXs) *(~323k+ views, 100% Free)*
+  * 📺 **YouTube**: [Hello Interview - Design a Distributed Rate Limiter (ex-Meta Staff)](https://www.youtube.com/watch?v=MIJFyUPG4Z4) *(~243k+ views, 100% Free)*
+
+* **29. Distributed Unique ID Generator (Twitter Snowflake)**:
+  * *Core Challenge*: 64-bit time-sortable globally unique IDs without coordination — Epoch timestamp (41 bits) + Datacenter ID (5 bits) + Machine ID (5 bits) + Sequence (12 bits). Clock skew and NTP rollback handling.
+  * *Key Tech*: Snowflake, UUID v4/v7, Ticket Server, multi-master step-increment. Trade-off: sortability vs coordination cost.
+  * 📺 **YouTube**: [Nikhil Lohia - Design a Unique ID Generator (4 Methods)](https://www.youtube.com/watch?v=ogOKDhOa_cs) *(~16k+ views, covers UUID, Ticket Server & Snowflake)*
+  * 📺 **YouTube**: [Coding World - Unique ID Generator / Twitter Snowflake Design](https://www.youtube.com/watch?v=Oh9-zd0If9U) *(~10k+ views, 100% Free)*
+
+* **30. Consistent Hashing & Sharding Layer**:
+  * *Core Challenge*: Minimizing key remapping on node churn, virtual nodes for load balance, hot-shard avoidance, resharding without downtime.
+  * *Key Tech*: Hash ring with vnodes, jump consistent hash, shard router / directory service.
+  * 📺 **YouTube**: [ByteByteGo - Consistent Hashing | Algorithms You Should Know](https://www.youtube.com/watch?v=UF9Iqmg94tk) *(~424k+ views, 100% Free)*
+  * 📺 **YouTube**: [Hello Interview - Sharding in System Design Interviews (Meta Staff)](https://www.youtube.com/watch?v=L521gizea4s) *(~152k+ views, 100% Free)*
+
+* **31. Distributed Logging, Metrics & Observability (Datadog / Prometheus-scale)**:
+  * *Core Challenge*: High-cardinality time-series ingestion, downsampling & retention tiers, distributed trace correlation across services, alert evaluation at scale.
+  * *Key Tech*: Time-series DB (Prometheus/M3), Kafka ingest buffer, OpenTelemetry trace context propagation, ELK index lifecycle.
+  * 📺 **YouTube**: [ByteByteGo - Top 7 Most-Used Distributed System Patterns](https://www.youtube.com/watch?v=nH4qjmP2KEE) *(~364k+ views, 100% Free)*
+  * 📺 **YouTube**: [Hello Interview - Design an Ad Click Aggregator (streaming aggregation blueprint)](https://www.youtube.com/watch?v=Zcv_899yqhI) *(~247k+ views, 100% Free)*
 
 ---
 
