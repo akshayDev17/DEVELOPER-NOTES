@@ -355,7 +355,8 @@ timeline
    - Address database sharding, replication lag, cache invalidation, rate limiting, and failure modes.
 7. **Step 7: Trade-offs & Wrap-Up (40–45 min)**:
    - Summarize trade-offs made (e.g., AP vs CP), monitoring strategy, and potential future improvements.
-
+8. Additional points to think
+  - dont build a design for a happy path, always build keeping in mind the disaster path. for instance, an outtage at 3am of your clients with you being their logs-store provider, you will receive a barrage of error-logs and need to be able to handle that volume so that they then get to know what caused the damn outtage.
 ---
 
 ## 4. Master Problem Taxonomy (30+ Tiered Interview Systems)
