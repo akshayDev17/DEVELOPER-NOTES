@@ -266,7 +266,19 @@ flowchart TD
    - **Service Level Metrics**: SLA (Agreement), SLO (Objective), SLI (Indicator) & Error Budgets.
 
 #### Primary Study Resources
-* 📺 **YouTube**: [ByteByteGo - Fault Tolerance, Circuit Breakers & Rate Limiting](https://www.youtube.com/@ByteByteGo)
+* 📺 **YouTube** (curated to match Core Topics, in topic order):
+  * **1. Resilience Patterns**:
+    * [ByteMonk - Circuit Breaker Pattern in Microservices](https://www.youtube.com/watch?v=dJI2saoM5_k) *(~66k+ views, 100% Free)* — Circuit Breaker (Closed / Open / Half-Open)
+    * [Tech Dummies - Rate Limiting: Token Bucket, Leaky Bucket, Sliding Logs](https://www.youtube.com/watch?v=mhUQe4BKZXs) *(~323k+ views, 100% Free)* — Rate Limiting algorithms
+    * [Hello Interview - Design a Distributed Rate Limiter (ex-Meta Staff)](https://www.youtube.com/watch?v=MIJFyUPG4Z4) *(~244k+ views, 100% Free)* — Distributed Rate Limiter
+    * [Arpit Bhayani - Thundering Herd Problem and How not to do API retries](https://www.youtube.com/watch?v=8sTuCPh3s0s) *(~19k+ views, 100% Free)* — Retry Strategies (exponential backoff + jitter)
+    * [Defog Tech - Bulkhead Pattern - Fault Tolerant Microservices](https://www.youtube.com/watch?v=R2FT5edyKOg) *(~59k+ views, 100% Free)* — Bulkhead Pattern (thread-pool isolation)
+    * [Keerti Purswani - Dead Letter Queue! (HLD concept with example)](https://www.youtube.com/watch?v=fh380kNc12U) *(~9k+ views, 100% Free)* — Dead Letter Queues
+  * **2. Telemetry & Observability**:
+    * [TechWorld with Nana - How Prometheus Monitoring works | Prometheus Architecture explained](https://www.youtube.com/watch?v=h4Sl21AKiDg) *(~1.25M+ views, 100% Free)* — Metrics (Prometheus / Grafana)
+    * [ByteMonk - Distributed Tracing in Microservices | System Design](https://www.youtube.com/watch?v=XYvQHjWJJTE) *(~52k+ views, 100% Free)* — Distributed Tracing (OpenTelemetry / Jaeger)
+    * [Thetips4you - Logstash + Elasticsearch + Kibana Tutorial (Build Your Pipeline from Scratch)](https://www.youtube.com/watch?v=G2TUmPZ1slw) *(~113k+ views, 100% Free)* — Structured Logging (ELK Stack)
+    * [Tech Tutorials with Piyush - SLO vs SLI vs SLA vs Error Budget | Google SRE in Plain English](https://www.youtube.com/watch?v=Akri1BlGp10) *(~4k+ views, 100% Free)* — SLA / SLO / SLI & Error Budgets
 * 📖 **Reading**: *Site Reliability Engineering (SRE) Book* by Google (Available Free Online).
 
 ---
