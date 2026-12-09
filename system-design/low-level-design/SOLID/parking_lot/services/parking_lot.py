@@ -39,8 +39,8 @@ class ParkingLot:
             return False
 
         slot = ticket.slot
-        slot.parked_vehicle = None
-        slot.is_occupied = False
+        slot.unpark()          # the slot owns its own state
+        ticket.bill_ticket()   # stamp the exit time and the charge
         del self.active_tickets[ticket_id]
         print(f"Unparked vehicle {ticket.vehicle.license_plate} from {slot.slot_id}")
         return True
