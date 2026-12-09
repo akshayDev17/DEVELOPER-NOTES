@@ -1,0 +1,6 @@
+out/
+*.class
+__pycache__/
+cpp/race
+cpp/race_*
+*.dSYM/
