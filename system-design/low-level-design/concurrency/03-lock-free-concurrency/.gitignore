@@ -1,0 +1,6 @@
+out/
+*.class
+__pycache__/
+*.dSYM/
+cpp/free_spots
+cpp/free_spots_tsan

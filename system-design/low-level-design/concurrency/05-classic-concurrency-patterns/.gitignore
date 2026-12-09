@@ -1,0 +1,6 @@
+out/
+*.class
+__pycache__/
+*.o
+bb
+bb[0-9]

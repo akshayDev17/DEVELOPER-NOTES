@@ -20,6 +20,7 @@ car = VehicleFactory.create_vehicle(vehicle_type=VehicleType.CAR,
 # Park
 ticket = parking_lot.park(car)
 
-# Unpark
+# Unpark (this also bills the ticket), then print it
 if ticket:
     parking_lot.unpark(ticket.ticket_id)
+    ticket.print_ticket()
