@@ -75,6 +75,10 @@ flowchart TD
 ### Phase 0: OOP Foundations & Class Relationships
 > **Objective**: Understand objects, classes, and interactions from a structural design perspective rather than basic syntax.
 
+📘 **Modules**:
+* [OOP Foundations & Class Relationships](OOP/README.md): the 4 pillars, composition, interfaces vs abstract classes, class relationships
+* [OOP practice problems](OOP/problems/README.md): five interview-style prompts with solutions in Python, Java, C++ and Go
+
 #### Core Topics to Master
 1. **The 4 Pillars in Practice**:
    - **Abstraction**: Exposing minimal interfaces, hiding internal implementation details.
@@ -99,6 +103,8 @@ flowchart TD
 
 ### Phase 1: SOLID Principles & Clean Code
 > **Objective**: Write flexible, decoupled code that accommodates evolving business requirements with minimal refactoring.
+
+📘 **Module**: [SOLID Principles & Clean Code](SOLID/README.md): SRP, OCP, LSP, ISP, DIP with worked examples
 
 ```mermaid
 flowchart LR
@@ -342,6 +348,11 @@ stateDiagram-v2
 ### Phase 3: Gang of Four (GoF) Design Patterns
 > **Objective**: Master the 23 GoF design patterns with deep focus on the 12 most frequently evaluated patterns in tech interviews.
 
+📘 **Modules**:
+* [Creational](design-patterns/01-creational/README.md): Factory Method, Abstract Factory, Builder, Singleton, Prototype
+* [Structural](design-patterns/02-structural/README.md): Adapter, Decorator, Facade, Proxy, Composite
+* [Behavioral](design-patterns/03-behavioral/README.md): Strategy, Observer, State, Command, Chain of Responsibility, Template Method
+
 ```mermaid
 flowchart TD
     DPS["<b>Gang of Four (GoF) Design Pattern Suite</b>"]
@@ -384,6 +395,13 @@ flowchart TD
 
 ### Phase 4: Concurrency, Thread-Safety & State Synchronization
 > **Objective**: Guard shared in-memory state against race conditions and deadlocks in multi-threaded environments.
+
+📘 **Modules**:
+* [1. Thread Fundamentals](concurrency/01-thread-fundamentals/README.md): race conditions, atomicity, visibility, deadlock, livelock, starvation
+* [2. Synchronization Primitives](concurrency/02-synchronization-primitives/README.md): `synchronized`, `ReentrantLock`, read-write locks, `Semaphore`, latches, `Condition`
+* [3. Lock-Free Concurrency](concurrency/03-lock-free-concurrency/README.md): atomics, CAS, the ABA problem
+* [4. Concurrent Data Structures](concurrency/04-concurrent-data-structures/README.md): `ConcurrentHashMap`, `BlockingQueue`, `CopyOnWriteArrayList`
+* [5. Classic Concurrency Patterns](concurrency/05-classic-concurrency-patterns/README.md): producer-consumer, readers-writers, thread-safe cache
 
 #### Core Topics to Master
 * **Thread Fundamentals**: Race conditions, critical sections, atomicity, visibility (`volatile`), deadlocks, livelocks, starvation.
@@ -461,6 +479,11 @@ flowchart TD
 
 ### Phase 5: Schema Design, API Contracts & Clean Architecture
 > **Objective**: Structure code into clean architectural layers that cleanly translate to both in-memory machine coding and persistent backend microservices.
+
+📘 **Modules**:
+* [1. Schema Design](architecture/01-schema-design/README.md): entities, keys, normalisation, indexes, in-memory indexing
+* [2. API Contracts](architecture/02-api-contracts/README.md): resource modelling, status codes, idempotency, pagination, DTOs
+* [3. Clean Architecture & Layering](architecture/03-clean-architecture/README.md): the Dependency Rule, repository/service/controller layers
 
 #### Core Topics to Master
 * **Layered / Onion Architecture**:
@@ -708,7 +731,8 @@ mindmap
 * **18. Rate Limiter**:
   * *Patterns*: Algorithms (Token Bucket, Leaky Bucket, Sliding Window Counter), **Decorator / Middleware Pattern**, Concurrency locks & atomics.
   * *Core Classes*: `RateLimiter`, `RateLimitStrategy`, `TokenBucket`, `SlidingWindow`, `UserRequestInfo`.
-  * 📺 **YouTube**: [Tech Dummies - Rate Limiting System Design | Token Bucket](https://www.youtube.com/watch?v=mhUQe4BKZXs) *(~322k+ views, 100% Free)*
+  * 🎬 **LLD video**: *planned* (own walkthrough). Until then: [OOP problem 3](OOP/problems/03_rate_limiter.md) (sliding-window log with an injected clock, solutions in `OOP/*/examples/03_rate_limiter/`) and [classic concurrency patterns](concurrency/05-classic-concurrency-patterns/README.md) (thread-safe designs).
+  * 📘 **Algorithms & distributed background** (Token Bucket, Leaky Bucket, sliding window, distributed race conditions): see problem 28 in the [HLD README](../high-level-design/README.md), which carries the Tech Dummies video.
 
 * **19. Pub-Sub / Message Broker (Kafka-lite / Event Bus)**:
   * *Patterns*: **Observer Pattern**, Topic Partitioning, Consumer Groups, Offset Tracking, Concurrent Worker Thread Pool.
