@@ -1,0 +1,4 @@
+java/out/
+*.class
+*.db
+*.db.tmp
