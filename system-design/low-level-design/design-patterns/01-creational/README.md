@@ -242,6 +242,17 @@ The hook is `createVehicle(plate)` and `admit()` calls it with **one** argument.
 
 </details>
 
+<details>
+<summary><b>Conclusion:</b> the shift is one move: make the creation step abstract</summary>
+
+* **Simple factory (`VehicleFactory`):** one object holds a table, and *which class* is resolved per call, from a value the caller passes. The choice is **data**
+* **Factory Method (`EntryGate` + `CarGate` / `EvGate`):** the creation step is an abstract method, so *which class* is resolved by which subclass you instantiated. The choice is a **class**
+* **What the abstract step buys:** `admit()` (validate, create, audit, number) is written once and inherited, and a product's own handling lands in that product's override instead of an `if` inside the shared method ([per_kind_rules.py](python/01_factory_method/per_kind_rules.py))
+* **What it costs:** a class per variant, plus inheritance coupling
+* **When it is not worth it:** no shared algorithm and no per-kind behaviour: then the registry is correct and cheaper ([admitting_factory.py](python/01_factory_method/admitting_factory.py))
+
+</details>
+
 > **Tradeoff (the ledger entry):** Factory Method costs a creator-subclass per variant and inheritance coupling; accepted when the creator has a real shared algorithm and the subclass is already chosen by wiring. Otherwise a registry or an injected function is cheaper.
 
 ---
@@ -249,6 +260,16 @@ The hook is `createVehicle(plate)` and `admit()` calls it with **one** argument.
 ## 2. Abstract Factory
 
 **Intent.** An interface with **one creation method per product kind**; each implementation makes a **consistent family**. The client holds only the factory.
+
+**Vocabulary.** 
+- The **product kinds** are `PlateValidator`, `Tariff`, `ReceiptFormatter` (the matrix's columns); 
+- a **family** is one region's implementation of all three. 
+- The §1 *creator* is here a **factory**: 
+  - the **abstract factory** is `RegionFactory`, 
+  - the **concrete factories** are `IndiaFactory` / `EuFactory`, and 
+  - the **products** are `IndiaPlates` / `IndiaTariff` / `IndiaReceipt` and their EU counterparts. 
+- The **client** is `ExitDesk`, the one object that holds a factory. 
+- *"Region" and "desk" are domain vocabulary, not GoF terms.*
 
 | | `PlateValidator` | `Tariff` | `ReceiptFormatter` |
 | :--- | :--- | :--- | :--- |
@@ -258,6 +279,75 @@ The hook is `createVehicle(plate)` and `admit()` calls it with **one** argument.
 * **Add a row** (a region): new classes, nothing existing is edited
 * **Add a column** (a product kind, say a holiday calendar): edit `RegionFactory` **and every row**. This is the pattern's built-in cost
 
+<details>
+<summary><b>Two more columns, worked out:</b> a tax calculator and a concession</summary>
+
+| column | interface | India | EU | the mixed-family bug |
+| :--- | :--- | :--- | :--- | :--- |
+| **`TaxCalculator`** | `taxMinor(base) long` | GST 18% | VAT 19% | the EU fee taxed at 18% and stamped `GST`: `EUR 5.90` where `EUR 5.95` was due. The rate already varies with the region today, but hardcoded in the receipt (`Main.java:48`, `Main.java:67`) it is not reachable as an object |
+| **`Concession`** | `apply(feeMinor, hours) long` | ₹20 minimum charge | free under one hour | a ₹20 minimum waived on a stay the EU rule calls free: `Rs 0.00` receipted |
+
+*Illustrative, not in the runnable files: the runs cover the three products in the matrix above.*
+
+</details>
+
+**What this models.** 
+- A toll exit needs three things that must agree: 
+  - which plates are legal, 
+  - what an hour costs, and 
+  - how the receipt is worded. 
+- Each of the three is its own product kind, and a region supplies one implementation of each. 
+  - The desk is the client, and it needs all three *at the same time* — that simultaneity is the whole pattern: the client holds **one** factory, so it can never assemble a set from two regions.
+
+```mermaid
+classDiagram
+    direction LR
+    class RegionFactory {
+        <<interface>>
+        +plateValidator() PlateValidator
+        +tariff() Tariff
+        +receipt() ReceiptFormatter
+    }
+    class IndiaFactory
+    class EuFactory
+    class PlateValidator {
+        <<interface>>
+        +isValid(plate) boolean
+    }
+    class Tariff {
+        <<interface>>
+        +feeMinor(hours) long
+    }
+    class ReceiptFormatter {
+        <<interface>>
+        +format(plate, feeMinor) String
+    }
+    class IndiaPlates
+    class IndiaTariff
+    class IndiaReceipt
+    class EuPlates
+    class EuTariff
+    class EuReceipt
+    class ExitDesk {
+        +checkout(plate, hours) String
+    }
+    RegionFactory <|.. IndiaFactory
+    RegionFactory <|.. EuFactory
+    PlateValidator <|.. IndiaPlates
+    PlateValidator <|.. EuPlates
+    Tariff <|.. IndiaTariff
+    Tariff <|.. EuTariff
+    ReceiptFormatter <|.. IndiaReceipt
+    ReceiptFormatter <|.. EuReceipt
+    ExitDesk --> RegionFactory : holds ONE
+    IndiaFactory ..> IndiaPlates : creates
+    IndiaFactory ..> IndiaTariff : creates
+    IndiaFactory ..> IndiaReceipt : creates
+    EuFactory ..> EuPlates : creates
+    EuFactory ..> EuTariff : creates
+    EuFactory ..> EuReceipt : creates
+```
+
 **The non-obvious trigger.** Two or more things vary together, and **a mismatched pair is a bug, not just untidy**. The smell is several config flags (`plateRegion`, `currency`, `taxMode`) where only some combinations are legal.
 
 **Naive design** ([run](java/02_abstract_factory/Main.java)). `ExitDesk` takes the three products as independent arguments:
@@ -266,6 +356,13 @@ The hook is `createVehicle(plate)` and `admit()` calls it with **one** argument.
 new ExitDesk(new IndiaPlates(), new EuTariff(), new IndiaReceipt()).checkout("KA01AB1234", 2)
 // "KA01AB1234: Rs 5.00 incl. GST @18%"   <- euros printed as rupees; it compiled and ran
 ```
+
+* three products, three config flags (`plateRegion`, `currency`, `taxMode`), each resolved on its own
+* nothing in the *types* says the three belong together, and every argument has the right type: no compile error, and a type checker has nothing to object to
+* the wrong mix is not a crash. The run prints `Rs 5.00` — the EU tariff (250 x 2) rendered by the rupee formatter. Well-formed output, wrong money
+* the mismatch is symmetric, so there are six ways to be wrong per desk: an Indian validator with an EU receipt accepts `KA01AB1234` and then bills it in euros
+* it surfaces per **input**, not per deploy: only the combinations live traffic reaches, so a test suite with "sensible" config never sees it
+* and it reads as a formatting bug, so the first fix lands in the receipt class — the one place that is not at fault
 
 **The fix.**
 
@@ -279,6 +376,43 @@ ExitDesk(RegionFactory region) {            // one decision, consistent by const
 
 * `RegionFactory.forRegion("IN")` is the **one place** that picks a family, called once at startup
 * the EU desk then rejects the Indian plate `KA01AB1234`, because the validator came from the same family
+
+**The problem that fix creates** ([run](java/02_abstract_factory/FiscalInvoice.java), [Python](python/02_abstract_factory/fiscal_invoice.py)).
+
+* before the family fix, "the region" was not something the code knew (`checkout` function)
+  * a desk belonged to one deployment and carried that region's rules in its own path
+* afterwards there is **one desk serving every region**
+  * so a rule that differs per region now has to live *inside* that shared path
+  * the first such rule is **invoice identity**: India prints a GSTIN, the EU a VAT-ID, the US an EIN
+* the naive answer puts the region code back into the desk:
+
+```java
+String invoiceNote() {
+    if (code.equals("IN")) return "GSTIN 29ABCDE1234F1Z5";
+    else if (code.equals("EU")) return "VAT-ID DE123456789";
+    return "";                                   // the US was added after this ladder
+}
+```
+
+* the desk learns an identity the family **already knew** — the same leak §1 had with `admit(kind, plate)`
+* one branch per region, in a method every region shares: adding a region edits shared code
+* and a region added later is skipped **in silence**: the run prints the US receipt with no note and raises nothing
+* nothing checks that every region has a branch, so the omission reaches production as a compliance bug, not a crash
+
+**The fix for that: another column.** The note is family-specific, so it becomes a product like the other three rather than a branch. `FiscalProfile.invoiceNote()` joins `RegionFactory`, and the desk asks the family:
+
+```java
+String checkout(String plate, int hours) {
+    long fee = family.tariff().feeMinor(hours);
+    String text = family.receipt().format(plate, fee);
+    return text + " [" + family.fiscal().invoiceNote(fee) + "]";   // no code, no branch
+}
+```
+
+* the desk holds no region code, so it cannot disagree with the family it was given
+* adding the US is `UsaEin` + three factory methods: the desk is not touched, and the run's US receipt gets its EIN
+* forgetting it is refused rather than silent: an incomplete factory does not compile in Java (`UnfinishedUsaFactory is not abstract and does not override abstract method fiscal()`), and in Python it raises `TypeError` at instantiation
+* the cost is the column cost from the ledger entry, paid once: `RegionFactory` plus **every row** grew a method
 
 ### Rules people get wrong
 
@@ -311,6 +445,21 @@ Java can do the same with lambdas ([08](java/08_parking_wiring/Main.java) does).
 
 </details>
 
+<details>
+<summary><b>When there is no family:</b> the pattern turns multiplicative</summary>
+
+* if every combination is legal, Abstract Factory does not merely stop helping: it forbids the mixing you want, and charges classes for the privilege
+  * its unit is "one factory hands you a whole consistent set", so every **legal set** becomes a class
+  * three axes with three options each: **9 product classes** either way, but **3** factories when a family exists and **27** (`3 x 3 x 3`) when it does not, all built from the same nine products
+  * the products stay additive; only the selection layer multiplies
+* the code to keep is `Before`'s three-argument desk
+  * `Before` and `After` have identical bodies: the whole difference is the constructor (`Main.java:83` takes three products, `Main.java:100` takes one factory)
+  * the class was never wrong; the assumption that a mixed triple is a bug was doing all the work
+* the three selections move to the wiring rather than disappearing: `validatorFor(code)`, `tariffFor(code)`, `receiptFor(code)` are three lookups and zero classes, or just pass the instances in, which is the record-of-functions form above
+* group only the parts that really must match: a rupee tariff with a euro receipt is still a bug, so `MoneyFactory` (tariff + receipt) stays a family and the plate validator stays free
+
+</details>
+
 > **Tradeoff (the ledger entry):** Abstract Factory costs an interface plus one implementation per family, and makes a new product kind an edit to all of them; accepted when a mismatched family is a real bug and new families arrive more often than new product kinds.
 
 ---
@@ -328,6 +477,53 @@ Two designs share this name. **Know which one is meant.**
 | Example | `LotConfig.builder(...).build()` | a receipt as text, or as a field map |
 
 > The parent README's Phase 3 describes Builder as "fluent method chaining" with HTTP and SQL builders. That is the **first column**, not the GoF pattern.
+>
+> **These are not competing designs.** A makes *one* object's construction readable and validated once; B makes *one process* produce several different results. The table identifies which of the two is meant, never a preference between them.
+
+**Vocabulary.** 
+- The two columns use different words, so name them separately. 
+- *Fluent:* 
+  - the **product** (`LotConfig`), its nested `Builder`, the chained setters, and `build()` as the single validation point.
+- *GoF:* 
+  - the **director** (`ReceiptDirector`, one construction process), the **builder** interface (`ReceiptBuilder`, one method per construction step), 
+  - the **concrete builders** (`TextReceiptBuilder`, `FieldsReceiptBuilder`), and 
+  - the **product** — a `String` from one builder and a `Map` from the other, which is exactly why the result method is deliberately *not* on the interface.
+- "Product", "director" and "builder" are GoF's words; `LotConfig`, `Ticket` and the receipt are domain vocabulary.
+
+```mermaid
+classDiagram
+    direction LR
+    class ReceiptDirector {
+        +construct(builder, lotName, ticket)
+    }
+    class ReceiptBuilder {
+        <<interface>>
+        +header(lotName)
+        +line(label, value)
+        +footer(text)
+    }
+    class TextReceiptBuilder {
+        +result() String
+    }
+    class FieldsReceiptBuilder {
+        +result() Map
+    }
+    class LotConfig {
+        +name() String
+        +floors() int
+        +zones() List
+    }
+    class Builder {
+        +evSpotsPerFloor(n) Builder
+        +graceMinutes(n) Builder
+        +build() LotConfig
+    }
+    ReceiptDirector ..> ReceiptBuilder : drives the same steps
+    ReceiptBuilder <|.. TextReceiptBuilder
+    ReceiptBuilder <|.. FieldsReceiptBuilder
+    LotConfig *-- Builder : fluent shape
+    Builder ..> LotConfig : build() validates once
+```
 
 **The non-obvious trigger.**
 
@@ -349,6 +545,27 @@ LotConfig cfg = LotConfig.builder("Mall", 3, 50)      // required fields go here
         .evSpotsPerFloor(5).graceMinutes(15)          // optional, and named at the call site
         .build();                                     // every cross-field rule is checked here, once
 ```
+
+**Naive design, GoF.** One method per representation, each re-typing the whole sequence:
+
+```java
+static String textReceipt(String lot, Ticket t) {
+    return "== " + lot + " ==\n" + "plate: " + t.plate() + "\n"
+         + "hours: " + t.hours() + "\n" + "fee: " + fee(t) + "\n" + "thank you";
+}
+
+static Map<String, String> fieldsReceipt(String lot, Ticket t) {
+    Map<String, String> m = new LinkedHashMap<>();
+    m.put("lot", lot);  m.put("plate", t.plate());  m.put("hours", String.valueOf(t.hours()));
+    m.put("fee", fee(t));  m.put("note", "thank you");     // the same steps, by hand, a second time
+    return m;
+}
+```
+
+* the duplicated knowledge is the **process**, not a type switch: the five steps are maintained in two places
+* let the receipt grow a line and the text version gets it while the field map does not, and nothing complains
+* reorder `fee` before `hours` in one of them and a consumer that reads the fields in order gets a different document
+* change the money formatting once and exactly one of the two outputs goes wrong
 
 **The fix, GoF.** The `ReceiptDirector` runs `header, line, line, line, footer` against any `ReceiptBuilder`.
 
@@ -402,6 +619,23 @@ LotConfig cfg = LotConfig.builder("Mall", 3, 50)      // required fields go here
 
 **Intent.** Exactly one instance **and** a global access point. These are **two jobs**; most of the pain comes from the second.
 
+**Vocabulary.**
+
+* **instance** — a fact: exactly one per **loader**, and *loader* means "whatever loads the code" in each language:
+  * **Java** — the `ClassLoader`: class identity is name + defining loader, so two loaders give two `static final INSTANCE`s (Tomcat's per-webapp loaders, OSGi bundles)
+  * **Python** — `sys.modules`: the module body runs once per cached module object, so the same file imported under two names is two copies, and `importlib.reload` re-runs the body while old references keep the old instance
+  * **Go** — the binary: `init()` runs once per program, but an object brought in by `plugin.Open` carries its own copy of the package state
+  * **C++** — the shared object: a function-local `static` is one per program **by the standard**, yet each `.so` / DLL can end up with its own copy unless the linker unifies the symbol (GCC's `STB_GNU_UNIQUE`) — hence "define it in one translation unit"
+  * none of these two-copy cases is reproduced in this module's run
+* **access point** — the design choice (`getInstance()`), and the part that spreads
+* variants, named for how the instance is obtained:
+  * **eager** — `EagerSingleton`, `static final`, built at class init
+  * **lazy** — `NaiveLazy`, `SyncLazy`
+  * **double-checked locking** — `DclLazy`, correct only with `volatile`
+  * **holder** — Bill Pugh: a nested class whose static field initializes on first use
+  * **enum** — `EnumSingleton`, also safe against serialization and reflection
+* **not** GoF's Singleton: "the one parking lot" or "the one rate card" is domain vocabulary; [§6](#6-when-di-replaces-singleton-and-factory) is about that gap
+
 **The non-obvious trigger.** A real **outside-the-program** reason for "exactly one": a hardware handle, an OS resource, a process-wide registry (the JDK's `Runtime.getRuntime()`, [checked](java/07_jdk_tour/Main.java)). **"Everyone needs it" is not a trigger**; that is convenience, and [§6](#6-when-di-replaces-singleton-and-factory) covers it.
 
 **Naive design** ([run](java/04_singleton/Main.java)): check, then act, with no lock.
@@ -417,15 +651,24 @@ Eight threads released together, constructor sleeps 50 ms to widen the window:
 
 | Variant | Lazy | Thread-safe | In the run | Notes |
 | :--- | :-: | :-: | :--- | :--- |
-| `NaiveLazy` | yes | **no** | constructed **8**, saw 8 objects | the bug |
-| `SyncLazy` | yes | yes | constructed 1 | pays for the lock on **every** call |
-| `DclLazy` | yes | yes, **only with `volatile`** | constructed 1 | double-checked locking: lock only while empty |
+| `NaiveLazy` | yes | **no** (check-then-act on a plain field: nothing stops two threads from both seeing `null`) | constructed **8**, saw 8 objects | the bug: it is not that an object is built twice — it is that each thread **keeps the one it built**, so callers in one process hold different instances |
+| `SyncLazy` | yes | yes (one thread acquires lock and ends up instantiating the class variable, upon release and acquisition by the other thread, it sees class variable not None, hence returns it as is) | constructed 1 | pays for the lock on **every** call |
+| `DclLazy` | yes | yes, **only with `volatile`** ( it is fast in steady state since no lock acquisition required because `cls._instance` is non-None, not during the first burst of competing threads when `cls._instance` is still `None`) | constructed 1 | double-checked locking: lock only while empty (the re-read is because some other thread could've made `cls._instance` non-None, hence we need to ensure) |
 | `HolderSingleton` | yes | yes | constructed 1 | Bill Pugh holder: no lock in your code |
 | `EagerSingleton` | at class init | yes | constructed 1 | `static final`: simplest when construction is cheap |
 | `EnumSingleton` | at class init | yes | constructed 1 | also safe against serialization and reflection |
 
 * **Why holder, eager and enum are safe:** the JVM runs a class's static initializer **once, under a lock** (JLS §12.4.2). The holder class only initializes on first call, which makes it lazy
 * **Why DCL needs `volatile`:** without it, the memory model lets another thread see a non-null reference to an object whose fields are not yet visible. **I could not reproduce this**, which is what makes it dangerous. Visibility is [concurrency/01](../../concurrency/01-thread-fundamentals/README.md); `synchronized` is [concurrency/02](../../concurrency/02-synchronization-primitives/README.md)
+* **"Just use a module-level instance" is not a free solution.** 
+  - The Python run's `module-level constructed 1, distinct seen 1` is not evidence that a module-scope variable is inherently a singleton; 
+  - it is the CPython import machinery doing the work. 
+    - The import system holds a per-module lock while a body executes and `sys.modules` caches the result, 
+    - so eight simultaneous importers get one object. 
+    - Remove that lock and each thread runs the body and builds its own. 
+    - That makes it an **implementation guarantee, not a language one** — do not carry it to a free-threaded build (3.13t+) or to PyPy/Jython without checking — and it covers *import* only, never the object's state afterwards
+  - `EagerSingleton` is an example
+- using `SingletonMeta` as the *metaclass* of any other class, you can make singletons out of such a class without actually having to add any singleton/lock-management code within them.
 
 **Threads are not the only way to get a second instance** (same run):
 
@@ -454,6 +697,14 @@ Eight threads released together, constructor sleeps 50 ms to widen the window:
   ```
 
   Not enforced: anyone can still call `ParkingLot()` again.
+  * **pickle makes a second instance too**, and the fix is the exact analogue of Java's `readResolve()`: return the module global's *name* from `__reduce__`, and unpickling resolves that name instead of rebuilding the object
+    ```python
+    class ResolvedSingleton:
+        def __reduce__(self): return "RESOLVED"        # "this object IS the global named RESOLVED"
+    RESOLVED = ResolvedSingleton()
+    pickle.loads(pickle.dumps(RESOLVED)) is RESOLVED   # True
+    ```
+  * **an enum member survives pickle for free** — `pickle` looks members up, so no `__reduce__` is needed: `pickle.loads(pickle.dumps(EnumSingleton.INSTANCE)) is EnumSingleton.INSTANCE`
 * **Go:** `sync.Once`. Run with 8 goroutines under `go run -race`: constructed 1, all pointers equal:
 
   ```go
@@ -476,6 +727,35 @@ Eight threads released together, constructor sleeps 50 ms to widen the window:
 ## 5. Prototype
 
 **Intent.** Make a new object by **copying a configured one**, instead of building it from scratch.
+
+**Vocabulary.** The **prototype** is the configured instance you copy (`Floor`), and the **client** asks it for a copy instead of constructing. GoF calls the store a **prototype manager** — here `FloorTemplates`, with `register` and `create`. A **shallow copy** copies the reference (both floors end up sharing one `List<Spot>`), a **deep copy** copies the contents, and doing it without `Cloneable` is a **copy constructor** (`Floor(Floor prototype, String newName)`), the form the file prefers. `ShallowFloor` and `DeepFloor` are the two attempts, kept as evidence.
+
+```mermaid
+classDiagram
+    direction LR
+    class Floor {
+        -name String
+        -spots List~Spot~
+        +name() String
+        +spotCount() int
+    }
+    class Spot {
+        +id String
+        +ev boolean
+    }
+    class LayoutLoader {
+        +load(spotCount, evCount) List
+    }
+    class FloorTemplates {
+        -prototypes Map
+        +register(key, prototype)
+        +create(key, newName) Floor
+    }
+    Floor *-- Spot : copied, never shared
+    FloorTemplates o-- Floor : keeps one private copy
+    FloorTemplates ..> Floor : copy constructor
+    LayoutLoader ..> Floor : once, at register()
+```
 
 **The non-obvious trigger.**
 
