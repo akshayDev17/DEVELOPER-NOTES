@@ -8,6 +8,9 @@
  * After B: Factory Method: EntryGate.admit() is fixed; BikeGate / CarGate / EvGate decide the Vehicle.
  *          Right when WHICH SUBCLASS YOU INSTANTIATED already says what to build.
  * Pitfall: calling the factory method from the creator's constructor runs it before the subclass is initialised.
+ * Fixed two ways below: pass the product factory up through super() (ProductGate), or build the sample
+ * after construction (SampledGate). Java cannot fix it by reordering, as Python can: super(...) must be
+ * the constructor's first statement (JLS 8.8.7.1).
  *
  * Run:  javac -Xlint:all -d out Main.java && java -cp out Main
  */
@@ -101,6 +104,48 @@ final class PrefixedGate extends EagerGate {
     protected Vehicle createVehicle(String plate) { return new Car(prefix + plate); }
 }
 
+/*
+ * FIX 1: pass the product FACTORY up. Whatever the product needs arrives as a super() argument,
+ * because the base constructor runs first -- so the base calls a function it was handed and never
+ * calls a subclass method. Eager, final, and no null window. The creator no longer needs to be
+ * abstract: ProductGate is a whole concrete creator, and a subclass that still wants a hierarchy
+ * carries no field and no override at all.
+ *
+ * javac enforces the discipline: `this` may not be referenced in a super() argument (JLS 8.8.7.1),
+ * so the lambdas below can only close over the constructor PARAMETER. Python has no such rule --
+ * the same line there is legal and dies at runtime.
+ */
+class ProductGate {
+    final Vehicle sample;
+    ProductGate(Function<String, Vehicle> product) { sample = product.apply("SAMPLE"); }
+}
+
+final class ProductPrefixedGate extends ProductGate {
+    ProductPrefixedGate(String prefix) { super(p -> new Car(prefix + p)); }   // the prefix lives in the lambda
+}
+
+/*
+ * FIX 2: build nothing in the constructor. This is EagerGate with the constructor deleted -- the
+ * sample is built on first use, so it can only be built on a fully initialised object.
+ *
+ * Costs: `sample` cannot be final (so it loses safe publication -- make the field volatile if gates
+ * are shared across threads), and the failure moves from construction time to first use.
+ */
+abstract class SampledGate {
+    private Vehicle sample;
+    final Vehicle sample() {
+        if (sample == null) sample = createVehicle("SAMPLE");
+        return sample;
+    }
+    protected abstract Vehicle createVehicle(String plate);
+}
+
+final class LazyPrefixedGate extends SampledGate {
+    private final String prefix;
+    LazyPrefixedGate(String prefix) { super(); this.prefix = prefix; }   // super() first, and empty
+    protected Vehicle createVehicle(String plate) { return new Car(prefix + plate); }
+}
+
 public class Main {
     static void check(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
@@ -145,6 +190,19 @@ public class Main {
         String sampleName = new PrefixedGate("KA-").sample.plate();
         System.out.println("pitfall: factory method called from the constructor produced plate '" + sampleName + "'");
         check(sampleName.equals("nullSAMPLE"), "pitfall: prefix was still null");
+
+        // Fix 1: the product factory travels up through super(), so nothing is read too early
+        String fix1 = new ProductPrefixedGate("KA-").sample.plate();
+        System.out.println("fix 1: product factory passed to super() -> plate '" + fix1 + "'");
+        check(fix1.equals("KA-SAMPLE"), "fix 1: the base built the sample with the prefix in place");
+        check(new ProductGate(p -> new Car("KA-" + p)).sample.plate().equals("KA-SAMPLE"),
+                "fix 1: one concrete class and one lambda, no subclass");
+
+        // Fix 2: nothing is built during construction; the first read happens on a finished object
+        SampledGate lazyGate = new LazyPrefixedGate("KA-");
+        System.out.println("fix 2: sample built on first use -> plate '" + lazyGate.sample().plate() + "'");
+        check(lazyGate.sample().plate().equals("KA-SAMPLE"), "fix 2: the sample was built after construction");
+        check(lazyGate.sample() == lazyGate.sample(), "fix 2: the sample is built once, then cached");
 
         System.out.println("01_factory_method: all checks passed");
     }

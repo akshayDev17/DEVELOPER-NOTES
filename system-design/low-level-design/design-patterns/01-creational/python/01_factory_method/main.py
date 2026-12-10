@@ -12,7 +12,7 @@ THE FIX
        Right when DATA picks the class.
     B  Factory Method: EntryGate.admit() is fixed; BikeGate / CarGate / EvGate decide the
        Vehicle. Right when WHICH SUBCLASS YOU INSTANTIATED already says what to build.
-    Pitfall: calling the factory method from the creator's constructor.
+    Pitfall: calling the factory method from the creator's constructor. Fixed two ways below.
 
 PYTHON DETAIL
     * `@final` on admit() is checker-only. Python still lets a subclass override it
@@ -23,6 +23,29 @@ PYTHON DETAIL
       version back.
     * Idiomatic alternative: classes and functions are values, so the creator can be a
       parameter (FnGate) or a dict of callables (the registry). No subclass per variant.
+    * The pitfall has two structural exits, both kept below next to the trap
+      (PrefixedGate / DefaultedPrefixGate):
+        - ProductGate   = Java's fix 1: pass the product FACTORY up, so the base never
+          calls a subclass method. Eager, and no null window. In Python this also
+          deletes the hierarchy: ProductGate(lambda p: Car("KA-" + p)).
+        - SampledGate   = Java's fix 2: build nothing in the constructor, build the
+          sample on first use. `cached_property` keeps the attribute call site
+          (gate.sample, not gate.sample()) and needs no base __init__ at all.
+      A third exit is cheaper but not structural -- the one this file already uses for
+      EntryGate: reorder the two statements, super().__init__() after self.prefix =
+      prefix. Python allows it (PrefixedGate below cannot use it -- EagerGate owns the
+      call), Java cannot (JLS 8.8.7.1: super(...) must be the constructor's first
+      statement). It fixes the failure, not the design: subclass state is still read
+      while incomplete.
+    * Fix 1 is COMPILER-ENFORCED in Java and convention-only here: `this` may not appear
+      in a super() argument in Java (JLS 8.8.7.1), whereas Python's `self` is a live
+      reference by the time super().__init__(...) is evaluated, so
+      `lambda p: Car(self.prefix + p)` is legal and fails at runtime (SelfCapturingGate).
+    * cached_property caveats: it is a NON-DATA descriptor, so `gate.sample = x` silently
+      shadows the cache (no `final` equivalent); it needs __dict__, so it breaks under
+      __slots__; and 3.12's implementation stores without a lock, so two threads can
+      both build the sample. The explicit `_sample: Vehicle | None` + sample() method
+      costs the call site (gate.sample()) and is the sturdier variant.
 
 Run:  python3 main.py
 """
@@ -30,6 +53,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
+from functools import cached_property
 from typing import Self, final, override
 
 
@@ -220,6 +244,62 @@ class DefaultedPrefixGate(EagerGate):
         return Car(f"{self.prefix}{plate}")
 
 
+class ProductGate:
+    """Fix 1 (Java: ProductGate). Eager, but the base calls a FUNCTION it was handed, not an override.
+
+    Whatever the product needs travels UP through super(), because the base constructor runs
+    first. Nothing is read from the subclass before the subclass body has run, so there is no
+    null window to observe. In Python the abstract hook disappears with it:
+    ProductGate(lambda plate: Car("KA-" + plate)) is the whole eager, prefixed creator.
+    """
+
+    def __init__(self, product: Callable[[str], Vehicle]) -> None:
+        self.sample = product("SAMPLE")                       # a function, not create_vehicle()
+
+
+class ProductPrefixedGate(ProductGate):
+    def __init__(self, prefix: str) -> None:
+        super().__init__(lambda plate: Car(prefix + plate))   # closes over the PARAMETER, not self
+        self.prefix = prefix
+
+
+class SelfCapturingGate(ProductGate):
+    """Fix 1's discipline is unenforced here: the same line that works in Java is legal and dies."""
+
+    def __init__(self, prefix: str) -> None:
+        super().__init__(lambda plate: Car(self.prefix + plate))  # captures self -> AttributeError
+        self.prefix = prefix
+
+
+class SampledGate(ABC):
+    """Fix 2 (Java: SampledGate). EagerGate with its __init__ deleted.
+
+    The constructor builds nothing, so the first read of `sample` can only happen on a fully
+    initialised object. cached_property keeps the attribute call site (`gate.sample`), and since
+    no base __init__ exists, a rigid super() chain has nothing to get wrong.
+
+    Costs: the sample is no longer built at construction time (the failure moves to first use),
+    and `sample` gets none of Java's `final` protection -- see the module docstring.
+    """
+
+    @cached_property
+    def sample(self) -> Vehicle:
+        return self.create_vehicle("SAMPLE")
+
+    @abstractmethod
+    def create_vehicle(self, plate: str) -> Vehicle: ...
+
+
+class LazyPrefixGate(SampledGate):
+    def __init__(self, prefix: str) -> None:
+        super().__init__()                                    # ordering no longer matters
+        self.prefix = prefix
+
+    @override
+    def create_vehicle(self, plate: str) -> Vehicle:
+        return Car(self.prefix + plate)
+
+
 def check(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
@@ -268,6 +348,21 @@ def main() -> None:
     sample = DefaultedPrefixGate("KA-").sample.plate
     print(f"pitfall: with a class-level default the plate is '{sample}' (Java printed 'nullSAMPLE')")
     check(sample == "NoneSAMPLE", "pitfall: prefix was still the class default")
+
+    # Fix 1: the product factory travels up through super(), so nothing is read too early
+    product_gate = ProductPrefixedGate("KA-")
+    print(f"fix 1: eager sample from a function passed to super() -> '{product_gate.sample.plate}'")
+    check(product_gate.sample.plate == "KA-SAMPLE", "fix 1: the base built the sample correctly")
+    plain_gate = ProductGate(lambda plate: Car("KA-" + plate))    # no subclass needed at all
+    check(plain_gate.sample.plate == "KA-SAMPLE", "fix 1: one class and one lambda is enough")
+    capture_error = expect_error(AttributeError, lambda: SelfCapturingGate("KA-"))
+    print(f"fix 1: capturing self instead compiles and fails at runtime -> AttributeError: {capture_error}")
+
+    # Fix 2: nothing is built during construction; the sample is built on first use
+    lazy_gate = LazyPrefixGate("KA-")
+    print(f"fix 2: sample built after construction -> '{lazy_gate.sample.plate}'")
+    check(lazy_gate.sample.plate == "KA-SAMPLE", "fix 2: the sample was built on a finished object")
+    check(lazy_gate.sample is lazy_gate.sample, "fix 2: the sample is built once, then cached")
 
     print("01_factory_method: all checks passed")
 

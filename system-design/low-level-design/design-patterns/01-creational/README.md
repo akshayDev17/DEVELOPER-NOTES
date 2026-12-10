@@ -83,6 +83,8 @@ The same quarter, the north and south gates each get their own `new ParkingLot(.
 
 **Intent.** A **creator** class has an overridable method that returns a product. The creator's other code uses the product through an interface. **Subclasses decide which concrete class.**
 
+**Vocabulary.** The **products** are `Bike`, `Car`, `Truck`, `EvCar`; the **creators** are `EntryGate` (Factory Method) and `VehicleFactory` / `AdmittingFactory` (registry). A **lane** is one physical entry point, i.e. one creator instance: domain vocabulary, not a GoF term.
+
 Three things get called "factory". Only the last is the GoF pattern:
 
 | Name | Shape | GoF? |
@@ -123,11 +125,61 @@ classDiagram
 * the gate says `EV`, the importer says `CAR` for the same input
 * every new type is an edit in every copy, and a `default` branch hides the one you forgot
 
-**The fix, by who decides.**
+<details>
+<summary>The derivation of this pattern, step by step</summary>
+
+- **Where this started**
+  - one big if-else checklist in the code decided which kind of vehicle to make
+    - every new kind meant going back and editing that checklist
+    - and the checklist had a fallback line that quietly treated anything unlisted as a car
+      - so a kind nobody had handled yet could slip through as the wrong thing, with no complaint
+- **First repair: turn the checklist into a lookup table**
+  - instead of deciding in code, each kind is registered once, at setup time
+    - a new kind is one more registration line at the creator, and nothing else is touched
+  - but the table is only trustworthy if it refuses anything that isn't a genuine kind
+    - a plain text `"EV"` is not the same thing as the kind EV
+      - let it in, and everything looks fine right up until someone asks for a real EV and is told there isn't one registered
+- **The table only solved the picking, not the doing**
+  - some work in the same place still needs to know which kind it's dealing with
+    - the ticket counter
+    - the audit line
+    - the extra checks each kind needs (a certificate, a weight, a helmet)
+  - so the kind has to come back in
+    - either as an input the caller keeps repeating, even though the object could have known (`admit` method, [admitting_factory.py](./python/01_factory_method/admitting_factory.py))
+    - or, worse, as a fresh checklist inside the method itself (`arrival` based admit validation, [per_kind_rules.py](./python/01_factory_method/per_kind_rules.py))
+      - the same checklist you just deleted, back in a different spot
+      - and because it was written before the newest kind existed, it knows nothing about it
+        - a scooter turns up without a helmet and gets admitted anyway, without a word
+- **Why that reappearance is the real trouble**
+  - once a method takes the kind as an input, that method is "kind-aware"
+    - and a **kind-aware method** is the **most natural place** to put **each kind's special rule**
+      - which means every new kind edits the single method that everything else already depends on
+      - although the `admit` in [admitting_factory.py](./python/01_factory_method/admitting_factory.py) didnt show this, but the `admit` in [per_kind_rules.py](./python/01_factory_method/per_kind_rules.py) **clearly did**.
+  - so the kind leaking in was not a rule being broken on its own
+    - it was the open door that made the bad edit the easy edit
+- **How Factory Method closes that door**
+  - the shared steps stay in one base class and are written once
+    - check the plate is sane
+    - ask for whatever this kind requires
+    - build the vehicle
+  - the parts that differ are left blank and mandatory to fill, and each kind gets its own small class to fill them
+    - what to build
+    - what extra checks apply
+  - adding a kind now means adding one class
+    - nothing shared is reopened, which is what "open for extension, closed for modification" actually means in practice
+    - and forgetting a kind's check isn't possible, because a class with a blank mandatory part cannot be created at all
+  - changing a kind's own rule means editing that one class
+    - which is legitimate: you are changing that kind's home, not everyone else's code
+- **The one cost that survives both designs**
+  - something still has to list every field that can arrive — certificate, weight, helmet — in one shared bag
+    - because the shared method cannot have a different list of inputs for each kind
+  - so the pattern settles who decides and where the rules live
+    - it does not settle the shape of the incoming data
+</details>
+
+**The fix**
 
 ```java
-// data decides: one registry, a missing entry fails loudly (simple factory, not GoF)
-factory.register(VehicleType.EV, EvCar::new);
 
 // the subclass decides: Factory Method
 abstract class EntryGate {
