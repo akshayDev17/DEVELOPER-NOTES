@@ -1,17 +1,19 @@
 // Command http-evolution simulates delivering the SAME six HTTP requests over
 // one connection under three protocol models, to illustrate why HTTP evolved:
 //
-//   - HTTP/1.1 — requests are SERIAL on a keep-alive connection. Total time is
+//   - HTTP/1.1 — this model sends requests SERIALLY on a keep-alive connection
+//     (RFC 9112 also allows pipelining, which is not modelled). Total time is
 //     the sum of all request times; one slow request delays everything behind
 //     it (application-level head-of-line blocking).
 //   - HTTP/2   — requests run CONCURRENTLY as multiplexed streams (binary
 //     framing + HPACK header compression) over ONE TCP connection. But a
 //     transport-level packet loss still stalls the whole TCP pipe, so the slow
 //     request delays the others (transport-level HOL). Total ≈ slowest request.
-//   - HTTP/3   — QUIC runs INDEPENDENT streams over UDP; a loss on one stream
-//     does not block the others, so the slow request only delays itself
-//     (no transport HOL). Total ≈ slowest request, but everyone else finishes
-//     at their own speed.
+//   - HTTP/3   — QUIC runs INDEPENDENT streams over UDP; assuming no lost packet
+//     carries data of two streams (RFC 9000 section 13: a shared packet blocks
+//     all its streams), a loss on one stream does not block the others, so the
+//     slow request only delays itself (no HOL across streams). Total ≈ slowest
+//     request, but everyone else finishes at their own speed.
 //
 // Request 2 is SLOW (5 time units) because a transport packet carrying it is
 // lost and must be retransmitted. Everything is deterministic, stdlib only,
@@ -83,9 +85,11 @@ func plural(n int) string {
 
 func runHTTP11() {
 	fmt.Println("=== HTTP/1.1: serial requests on one keep-alive connection ===")
-	fmt.Println("// keep-alive reuses the TCP connection BETWEEN requests, but the")
-	fmt.Println("// protocol is strictly one-request-at-a-time: request i+1 cannot")
-	fmt.Println("// even be SENT until request i's full response has been received.")
+	fmt.Println("// keep-alive reuses the TCP connection BETWEEN requests. This model sends")
+	fmt.Println("// one request at a time: request i+1 is not SENT until request i's response")
+	fmt.Println("// has arrived. (RFC 9112 allows pipelining, but responses must still come")
+	fmt.Println("// back in request order, so a slow response delays those behind it; the")
+	fmt.Println("// demo does not model pipelining or extra connections.)")
 	var reqs []req
 	now := 0
 	for i := 0; i < nReq; i++ {
@@ -139,10 +143,11 @@ func runHTTP2() {
 
 func runHTTP3() {
 	fmt.Println("=== HTTP/3: QUIC over UDP — independent streams ===")
-	fmt.Println("// QUIC gives EACH stream its own reliability and ordering inside one")
-	fmt.Println("// connection over UDP. A lost packet on stream 2 is retransmitted on")
-	fmt.Println("// stream 2 only — the other streams never see it, so there is no")
-	fmt.Println("// transport-level HOL blocking at all.")
+	fmt.Println("// QUIC gives EACH stream its own ordering inside one connection over UDP.")
+	fmt.Println("// Assuming no lost packet carries data of more than one stream (RFC 9000")
+	fmt.Println("// section 13: a shared packet blocks all its streams), a lost packet on")
+	fmt.Println("// stream 2 is retransmitted for stream 2 only, so there is no HOL")
+	fmt.Println("// blocking across streams.")
 	var reqs []req
 	for i := 0; i < nReq; i++ {
 		d := requestDur(i)
@@ -151,7 +156,8 @@ func runHTTP3() {
 	render("HTTP/3", reqs)
 	fmt.Println("  total = 5 units (same wall-clock as HTTP/2, but look at the shape:")
 	fmt.Println("           5 of 6 requests finish at t=1 — only the slow one is slow)")
-	fmt.Println("  verdict: NO transport HOL — stream 2's loss delays stream 2 only.")
+	fmt.Println("  verdict: no HOL across streams — stream 2's loss delays stream 2 only")
+	fmt.Println("           (assumes no packet carries data of two streams).")
 	fmt.Println("           Reqs delayed by ANOTHER request's loss: 0.")
 }
 
@@ -175,17 +181,17 @@ func main() {
 func summary() {
 	fmt.Println()
 	fmt.Println("=== EVOLUTION SUMMARY (same 6 requests, one slow) ===")
-	fmt.Println("  HTTP/1.1  keep-alive reuse, strictly serial requests")
+	fmt.Println("  HTTP/1.1  keep-alive reuse, requests sent one at a time")
 	fmt.Println("            → total 10u; slow req delays all later reqs (application HOL)")
 	fmt.Println("  HTTP/2    multiplexed streams + binary framing + HPACK header compression")
 	fmt.Println("            on ONE TCP connection → total 5u; transport loss stalls the")
 	fmt.Println("            whole pipe (transport HOL), but far better than 1.1")
 	fmt.Println("  HTTP/3    QUIC: independent streams over UDP, each with its own")
-	fmt.Println("            reliability → total 5u; NO transport HOL (only the slow")
+	fmt.Println("            reliability → total 5u; no HOL across streams (only the slow")
 	fmt.Println("            request is slow: 5 of 6 finish at t=1)")
 	fmt.Println()
 	fmt.Println("FINAL SUMMARY: HTTP/1.1 serializes requests (HOL at the application layer);")
 	fmt.Println("HTTP/2 multiplexes them but inherits TCP's HOL when a packet is lost; HTTP/3")
-	fmt.Println("uses QUIC streams over UDP so one slow/lost stream never blocks the others —")
+	fmt.Println("uses QUIC streams over UDP so a lost packet blocks only the streams whose data it carried —")
 	fmt.Println("each evolution step removes one layer of head-of-line blocking.")
 }
