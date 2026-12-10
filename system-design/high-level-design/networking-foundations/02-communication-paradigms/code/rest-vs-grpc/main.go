@@ -13,8 +13,8 @@
 // proof, and ends with a summary of when to pick which style.
 //
 // Real gRPC also rides HTTP/2 (multiplexed streams, header compression) with a
-// shared .proto schema on both ends; REST rides HTTP/1.1 and self-describes
-// every payload. Only payload size is simulated here, but that alone is the
+// shared .proto schema on both ends; REST commonly rides HTTP/1.1 or HTTP/2
+// and self-describes every payload. Only payload size is simulated here, but that alone is the
 // headline: same data, ~46% fewer bytes on the wire. Deterministic.
 package main
 

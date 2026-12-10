@@ -1,16 +1,19 @@
 // Command websockets-vs-polling simulates delivering a scripted stream of live
 // events (a chat + live-score feed) under four real-time paradigms:
 //
-//  1. Short polling — client asks "anything new?" every 5 time units; every
-//     poll is a brand-new HTTP connection, so latency can reach one interval.
+//  1. Short polling — client asks "anything new?" every 5 time units; each
+//     poll is modelled as a brand-new connection (the worst case: persistent
+//     connections can be reused, RFC 6202 section 2.2), so latency can reach
+//     one interval.
 //  2. Long polling — client sends ONE request, the server holds it open and
 //     answers when an event arrives (or after a 30-unit timeout); the client
-//     immediately re-requests. Near-zero latency, one held connection.
+//     immediately re-requests. Zero latency in this model (no network delay,
+//     no re-request gap), one held connection.
 //  3. SSE (Server-Sent Events) — one long-lived connection; the server pushes
 //     each event the instant it happens. One-way only (server -> client).
 //  4. WebSocket — one long-lived, full-duplex connection; the server pushes
-//     events AND the client can push back — the reverse direction only
-//     WebSocket supports.
+//     events AND the client can push back on the same connection — the
+//     reverse direction only WebSocket (of these four) supports.
 //
 // Everything runs on a simulated integer clock over scripted event times, so
 // the output is 100% deterministic: no randomness, no real network, stdlib
@@ -63,13 +66,13 @@ type simResult struct {
 // Client polls every pollEvery units; each poll is a fresh connection. The
 // server answers instantly with whatever events happened since the last poll.
 func simulateShortPolling(events []event, pollEvery, endT int) simResult {
-	r := simResult{name: "Short polling", direction: "client pulls; every poll = a fresh HTTP/1.1 connection"}
+	r := simResult{name: "Short polling", direction: "client pulls; modelled as one new connection per poll"}
 	delivered := make([]bool, len(events))
 	emptyPolls := 0
 
 	// Walk the clock in poll intervals.
 	for t := 0; t <= endT; t += pollEvery {
-		r.connsOpened++ // connect -> GET -> disconnect: one whole TCP+HTTP cycle
+		r.connsOpened++ // modelled worst case: connect -> GET -> disconnect
 		r.maxConcurrent = 1
 		found := 0
 		for i := range events {
@@ -93,7 +96,7 @@ func simulateShortPolling(events []event, pollEvery, endT int) simResult {
 	r.notes = append(r.notes,
 		fmt.Sprintf("%d of %d polls returned zero new events (fixed-interval polling wastes requests)", emptyPolls, r.connsOpened),
 		"timeline samples land on poll instants (count=1); between polls the",
-		"connection is closed (count=0): connect/disconnect bursts, no reuse.",
+		"connection is closed (count=0): the model's worst case, no reuse.",
 	)
 	return r
 }
@@ -155,17 +158,18 @@ func simulateSSE(events []event, endT int) simResult {
 		r.timeline = append(r.timeline, 1)
 	}
 	r.notes = append(r.notes,
-		"SSE is plain HTTP (text/event-stream): firewalls/proxies just work and",
-		"browsers auto-reconnect, but it is strictly one-way: the client can",
-		"only receive, never push back over the same channel.",
+		"SSE is plain HTTP (text/event-stream), no upgrade handshake; browsers",
+		"auto-reconnect, but proxies may time out idle streams and it is strictly",
+		"one-way: the client can only receive, never push back on this channel.",
 	)
 	return r
 }
 
 // --- paradigm 4: WebSocket --------------------------------------------------
 // One long-lived, full-duplex connection. The server pushes events AND the
-// client can push messages the other way — only WebSocket supports the
-// reverse direction, demonstrated at t=9 with a client chat message.
+// client can push messages the other way on the same connection — of these
+// four only WebSocket supports that, demonstrated at t=9 with a client chat
+// message.
 func simulateWebSocket(events []event, endT int) simResult {
 	r := simResult{name: "WebSocket", direction: "full-duplex (client <-> server), one long-lived connection"}
 	r.connsOpened = 1
@@ -178,7 +182,7 @@ func simulateWebSocket(events []event, endT int) simResult {
 	}
 	r.notes = append(r.notes,
 		`t=9 client->server: "CHAT alice: nice save!" (received instantly)`,
-		"only WebSocket supports this reverse direction; SSE is one-way.",
+		"of these four, only WebSocket sends client->server on its connection.",
 	)
 	return r
 }
@@ -245,9 +249,10 @@ func main() {
 	fmt.Println()
 	fmt.Println("== Summary ==")
 	fmt.Println("Latency: short polling pays up to one poll interval (2.67 u avg here);")
-	fmt.Println("long polling, SSE and WebSocket deliver events in ~0 u.")
-	fmt.Println("Connections: short polling churns one TCP+HTTP cycle per poll (8 here,")
-	fmt.Println("several empty); long polling holds one request per client; SSE and")
+	fmt.Println("long polling, SSE and WebSocket show 0 u in this model (no network delay,")
+	fmt.Println("instant re-request; real long polling pays 1 to 3 network transits).")
+	fmt.Println("Connections: short polling is modelled as one TCP+HTTP cycle per poll (8")
+	fmt.Println("here, 3 empty); long polling holds one request per client; SSE and")
 	fmt.Println("WebSocket use a single long-lived connection per client.")
 	fmt.Println("Complexity / direction: short polling is the simplest to build (any HTTP")
 	fmt.Println("server); long polling adds server-side hold + timeout logic; SSE adds a")
