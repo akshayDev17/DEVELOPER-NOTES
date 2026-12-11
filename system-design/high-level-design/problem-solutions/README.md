@@ -79,6 +79,69 @@ These seven questions, asked at every node, *are* the tree. You do not need a ta
 
 ---
 
+## From branches to tools (the hld-tool vocabulary)
+
+A **hld-tool** is a named, reusable design building block you *choose among alternatives* — load balancing, sharding, CDN, poll vs push, SQL vs NoSQL, caching, consistent hashing, a saga, a rate limiter. Even "Cassandra vs PostgreSQL" is a tool choice: it is an alternative you pick, not a fact you state.
+
+The tree's **leaves are tools**. Every branch terminates in a tool decision — so solving an HLD problem is, ultimately, **composing tools**. The seven generative questions are the *engine*; the tools are the *parts* the engine selects from.
+
+Here is the tool inventory across the problems solved so far (✓ = that problem reaches for it):
+
+| Tool (grouped by module) | URL Shortener | Google Drive | Messaging | LRU Cache |
+|---|:---:|:---:|:---:|:---:|
+| **networking-foundations** | | | | |
+| Persistent connection (WebSocket) | | | ✓ | |
+| Poll vs push | | ✓ | ✓ | |
+| Long-polling | | ✓ | | |
+| CDN | ✓ | ✓ | ✓ | |
+| Chunked / resumable upload | | ✓ | ✓ | |
+| Signed + revocable URL | | ✓ | | |
+| 301 vs 302 redirect (browser/edge caching) | ✓ | | | |
+| **scalability-building-blocks** | | | | |
+| Caching (Redis, cache-aside) | ✓ | | | ✓ |
+| Cache invalidation (immutable vs mutable) | ✓ | | | |
+| Load balancing | ✓ | ✓ | | |
+| Consistent hashing | ✓ | | | ✓ |
+| Sharding (key selection) | ✓ | | ✓ | ✓ |
+| Fan-out on write vs on read | | | ✓ | |
+| Single-flight (thundering herd) | | | | ✓ |
+| **database-architectures-storage-partitioning** | | | | |
+| SQL vs NoSQL / relational vs KV | ✓ | ✓ | ✓ | |
+| Object / blob store | | ✓ | ✓ | |
+| Metadata vs blob store split | | ✓ | | |
+| Message store (sharded by conversation) | | | ✓ | |
+| Membership store | | | ✓ | |
+| Dedup (content-addressing / hash) | ✓ | ✓ | | |
+| Ephemeral / TTL storage | | | ✓ | |
+| View / append log | | | ✓ | |
+| **distributed-systems-theory** | | | | |
+| ID generation (counter vs Snowflake → base62) | ✓ | | | |
+| Read-your-write consistency | ✓ | | | |
+| Ordering (per-conversation sequence) | | | ✓ | |
+| Last-writer-wins | | ✓ | | |
+| Version vectors / merge (conflict resolution) | | ✓ | | |
+| Availability vs consistency (CAP) | ✓ | ✓ | | |
+| **asynchronous-processing** | | | | |
+| Message queue (Kafka) | ✓ | ✓ | | |
+| Store-and-forward (offline queue) | | | ✓ | |
+| Background worker (thumbnail) | | | ✓ | |
+| Fan-out worker | | | ✓ | |
+| Expiry sweeper | | | ✓ | ✓ |
+| Write-behind (async drain) | | | | ✓ |
+| **resiliency-reliability-observability** | | | | |
+| Rate limiter (token bucket) | ✓ | | | |
+| OTP auth (identity) | | | ✓ | |
+| Access control (ACL) | | ✓ | | |
+| Delivery retries / reconnection | | | ✓ | |
+| TTL / expiry | | | ✓ | ✓ |
+| Observability (hit/miss/eviction) | | | | ✓ |
+
+> The "thought-4 tool" that was left unnamed in the URL shortener: it is the **301 vs 302 redirect** — a *networking* decision (HTTP status-code semantics) that collides with both *caching* (browser/edge caches the redirect) and *analytics* (a 301 means repeat clicks never reach your counter).
+
+The **full catalog** of every tool in the coursework — not just the ones these four problems happened to use — is extracted module-by-module in [`tool-catalog.md`](tool-catalog.md).
+
+---
+
 ## Reading a tree (and when to stop)
 
 - A branch is worth following only while it **changes the diagram**. The moment a fork stops changing boxes, prune it.
@@ -108,4 +171,5 @@ These seven questions, asked at every node, *are* the tree. You do not need a ta
 |---|---------|------|----------------------------------|
 | 10 | Google Drive / Dropbox | [`google-drive.md`](google-drive.md) | "Not storage — replication: a blob + its record, kept identical everywhere." |
 | 14 | URL Shortener | [`url-shortener.md`](url-shortener.md) | "It's a mapping with two verbs: create and resolve." |
+| 16 | Messaging App (WhatsApp-style) | [`messaging-app.md`](messaging-app.md) | "Send + receive, where receive means the server pushes; address = phone number." |
 | — | LRU Cache | [`lru-cache.md`](lru-cache.md) | "A faster memory in front of a slower store; two verbs + which item dies when full." |
