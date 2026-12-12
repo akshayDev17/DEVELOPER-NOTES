@@ -13,6 +13,7 @@
  *   3. a listener nobody unsubscribed stays reachable (leak)
  *   4. a listener that publishes inside a callback reverses delivery order for later listeners
  *   5. threads: a plain ArrayList loses subscriptions (observed, not asserted: non-deterministic)
+ *   6. the same listener subscribed twice is called twice; one close() removes only one
  *
  * Run:  javac -Xlint:all -d out Main.java && java -cp out Main
  */

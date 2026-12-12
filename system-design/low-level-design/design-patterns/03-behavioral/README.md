@@ -3,25 +3,29 @@
 > **Module question:** When behaviour varies (by case, by moment, by request), which object should own that decision, so the class that triggers it never has to be edited?
 > **Cross-cutting threads:** Failure modes · Tradeoff ledger
 > **Domain spine:** The parking lot (`ExitGate`, `Ticket`, pricing, events). The ATM cash dispenser is used where a pattern fits it better (Chain of Responsibility).
-> **Language:** Java ([java/](java/)). Collapsible notes cover C++, Python and Go only where they genuinely differ.
+> **Language:** Java ([java/](java/)), Python ([python/](python/), 3.12+) and Go ([golang/](golang/)). C++ appears only in collapsible notes, where it genuinely differs.
 
 This is the third and last module of **Phase 3** of the [LLD coursework](../../README.md#phase-3-gang-of-four-gof-design-patterns), after [creational](../01-creational/README.md) and [structural](../02-structural/README.md) patterns. It leans on two earlier modules and links to them instead of re-explaining:
 
 * [OOP](../../OOP/README.md): composition ([§3](../../OOP/README.md#3-composition)), polymorphism ([§4](../../OOP/README.md#4-polymorphism)), abstract classes ([§6](../../OOP/README.md#6-abstract-classes)), interface vs abstract class ([§7](../../OOP/README.md#7-interface-vs-abstract-class))
 * [SOLID](../../SOLID/README.md): Open/Closed ([§2](../../SOLID/README.md#2-o--openclosed-principle-ocp)) is the principle that most of these patterns package
 
-**Runnable code** lives in [java/](java/), one folder per pattern, each with a `Before`, an `After` and self-checks.
+**Runnable code** lives in [java/](java/), [python/](python/) and [golang/](golang/): one folder per pattern in each, with a `Before`, an `After` and self-checks.
 
 | Section | Demonstrated in |
 | :--- | :--- |
-| Strategy | [java/01_strategy](java/01_strategy/Main.java) |
-| Observer | [java/02_observer](java/02_observer/Main.java) |
-| State | [java/03_state](java/03_state/Main.java) (full spot lifecycle: [OOP example 5](../../OOP/java/examples/05_parking_spot_lifecycle/Main.java)) |
-| Command | [java/04_command](java/04_command/Main.java) |
-| Chain of Responsibility | [java/05_chain_of_responsibility](java/05_chain_of_responsibility/Main.java) |
-| Template Method | [java/06_template_method](java/06_template_method/Main.java) (turn-loop version: [OOP example 4](../../OOP/java/examples/04_board_game_engine/Main.java)) |
+| Strategy | [java/01_strategy](java/01_strategy/Main.java) · [python/01_strategy](python/01_strategy/main.py) · [golang/01_strategy](golang/01_strategy/main.go) |
+| Observer | [java/02_observer](java/02_observer/Main.java) · [python/02_observer](python/02_observer/main.py) · [golang/02_observer](golang/02_observer/main.go) |
+| State | [java/03_state](java/03_state/Main.java) · [python/03_state](python/03_state/main.py) · [golang/03_state](golang/03_state/main.go) |
+| Command | [java/04_command](java/04_command/Main.java) · [python/04_command](python/04_command/main.py) · [golang/04_command](golang/04_command/main.go) |
+| Chain of Responsibility | [java/05_chain_of_responsibility](java/05_chain_of_responsibility/Main.java) · [python/05_chain_of_responsibility](python/05_chain_of_responsibility/main.py) · [golang/05_chain_of_responsibility](golang/05_chain_of_responsibility/main.go) |
+| Template Method | [java/06_template_method](java/06_template_method/Main.java) · [python/06_template_method](python/06_template_method/main.py) · [golang/06_template_method](golang/06_template_method/main.go) |
 
-Run any example from its folder: `javac -Xlint:all -d out Main.java && java -cp out Main`
+Run any Java example from its folder: `javac -Xlint:all -d out Main.java && java -cp out Main`
+
+Run any Python example from its folder: `python3 main.py` (Python 3.12+)
+
+Run any Go example from its folder: `go run main.go`
 
 ---
 
@@ -78,6 +82,8 @@ The fix means editing the one method every exit passes through. So did last mont
 ## 1. Strategy
 
 **Intent.** Put each interchangeable algorithm behind one interface. The caller holds the interface and is told which one to use.
+
+**Vocabulary.** The **strategy** is the interface each algorithm implements (`PricingStrategy`); a **concrete strategy** is one algorithm (`HourlyPricing`, `FlatPricing`, `DayBasedPricing`, `FirstHourFreePricing`); the **context** is the caller that holds the strategy and is told which one to use (`ExitGate`). *"Pricing", "session" and "exit gate" are domain vocabulary, not GoF terms.*
 
 **Trigger (non-obvious).**
 * an `if`/`switch` on a *kind* that picks **how to compute**, and stakeholders keep asking for "one more rule"
@@ -157,6 +163,17 @@ From [the run](java/01_strategy/Main.java):
 
 **Intent.** A subject publishes events; any number of listeners react. The subject knows only the listener *interface*.
 
+**Vocabulary.**
+- **subject** (publisher) — owns the state; the one that *changes*, so it publishes.
+  - here: `ParkingLot`
+- **observer** (listener) — the one that *needs to know*; reacts through an interface, never a concrete class.
+  - here: `LotListener`
+- **event** — the message passed on each change.
+  - here: `LotEvent` (`Parked` / `Exited` / `LotFull`)
+- **subscribe / unsubscribe** — the registration calls.
+  - `Subscription` is the handle that unregisters
+- *"Parking lot", "parked" and "lot full" are domain vocabulary, not GoF terms.*
+
 **Trigger (non-obvious).**
 * every "and also do X when this happens" lands as another line in the same method
 * a reaction's **failure** can break the operation that caused it (the opening scene)
@@ -166,6 +183,8 @@ From [the run](java/01_strategy/Main.java):
 * with the SMS vendor down, `park()` throws although **the car is parked**; analytics never ran
 
 **Fix.** A subject with `subscribe`/`publish`; each reaction is a listener.
+
+analytucs, smsAlert, DisplayBoard - all are listeners to whatever notification is pushed(sent) by the ParkingLot.
 
 ```mermaid
 flowchart LR
@@ -177,14 +196,14 @@ flowchart LR
 
 The first version everyone writes (a plain `ArrayList` and a loop) has hazards. **Each one below was reproduced** in [the run](java/02_observer/Main.java).
 
-| # | Hazard | What happens | Fix |
-| :-: | :--- | :--- | :--- |
-| 1 | A listener unsubscribes during delivery (`ArrayList`) | 3 listeners: `ConcurrentModificationException`. **2 listeners (the unsubscriber is second to last): the last one is silently skipped, no exception** | Iterate a snapshot (`CopyOnWriteArrayList`) |
-| 2 | One listener throws | The rest never run; the publisher sees the failure | `try/catch` per listener, report it |
-| 3 | Nobody unsubscribes | A closed screen stays reachable: a `WeakReference` to it is **not** cleared | `Subscription.close()`; `try`-with-resources for scoped listeners |
-| 4 | A listener publishes inside its callback | Listener B sees `LotFull` **before** the `Parked` that caused it | Queue nested events, drain in order (single-threaded `OrderedSubject`) |
-| 5 | Concurrent `subscribe` on an `ArrayList` | 8000 subscribes left **2908 to 4198** in ten runs, with no exception (observed, not asserted) | `CopyOnWriteArrayList`: all 8000 kept (asserted) |
-| 6 | The same listener subscribed twice | Called twice; one `close()` removes only one | Decide: dedupe, or document |
+| # | Hazard | What happens | Fix | Demonstrated in |
+| :-: | :--- | :--- | :--- | :--- |
+| 1 | A listener unsubscribes during delivery (`ArrayList`) | 3 listeners: `ConcurrentModificationException`. **2 listeners (the unsubscriber is second to last): the last one is silently skipped, no exception** | Iterate a snapshot (`CopyOnWriteArrayList`) | [python](python/02_observer/main.py) |
+| 2 | One listener throws | The rest never run; the publisher sees the failure | `try/catch` per listener, report it | [python](python/02_observer/main.py) |
+| 3 | Nobody unsubscribes | A closed screen stays reachable: a `WeakReference` to it is **not** cleared | `Subscription.close()`; `try`-with-resources for scoped listeners | [python](python/02_observer/main.py) |
+| 4 | A listener publishes inside its callback | Listener B sees `LotFull` **before** the `Parked` that caused it (because within the publish call of event `Parked` a nested call for publishing the event `LotFull` was made and thus got answered first in the function-return-trail) | Queue nested events, drain in order (single-threaded `OrderedSubject`, all nested publish events housed in a DEque in their incoming order hence drained out in the same order) | [python](python/02_observer/main.py) |
+| 5 | Concurrent `subscribe` on an `ArrayList` | 8000 subscribes left **2908 to 4198** in ten runs, with no exception (observed, not asserted) | `CopyOnWriteArrayList`: all 8000 kept (asserted) | [go](golang/02_observer/main.go) · Python's GIL hides it |
+| 6 | The same listener subscribed twice | Called twice; one `close()` removes only one | Decide: dedupe, or document | [go](golang/02_observer/main.go) · also Java & Python (language-independent) |
 
 ### Rules people get wrong
 
@@ -212,6 +231,8 @@ The first version everyone writes (a plain `ArrayList` and a loop) has hazards. 
 ## 3. State
 
 **Intent.** The same object behaves differently depending on where it is in its lifecycle, and **the object itself moves between phases**. Each phase becomes a class.
+
+**Vocabulary.** The **context** is the object whose behaviour changes (`TicketWithStates`); the **state** is the interface each phase implements (`TicketState`); a **concrete state** is one phase (`IssuedState`, `PaidState`, `LostState`, `ExitedState`); a **transition** moves the context from one state to the next. *"Ticket" and the status names are domain vocabulary, not GoF terms.*
 
 **Trigger (non-obvious).**
 * the same `status` field is `switch`ed on in **three or more** methods, and most branches are `default: throw`
@@ -283,6 +304,8 @@ final class PaidState implements TicketState {
 
 **Intent.** Turn a request ("block A1", "set rate to 300") into an object. Once it is an object it can be **stored, queued, logged, retried and undone**.
 
+**Vocabulary.** The **command** is the interface (`Command`, with `execute`/`undo`); a **concrete command** wraps one request plus its receiver (`SetRate`, `RaiseRate`, `BlockSpot`); the **receiver** is the object that does the work (`Lot`); the **invoker** triggers and records commands (`History`, `CommandQueue`); a **macro command** composes several into one (`MacroCommand`). *"Set rate", "block spot" and "lot" are domain vocabulary, not GoF terms.*
+
 **Trigger (non-obvious).** Any need to **refer to an action after the call has returned**:
 * *undo*, *redo*, *run it later*, *retry on failure*, *show me what was done*, *run these five as one step*
 
@@ -343,6 +366,8 @@ From [the run](java/04_command/Main.java):
 
 **Intent.** A request passes along a line of handlers. Each one handles it, passes it on, or both. **The sender knows only the first link.**
 
+**Vocabulary.** The **handler** is the interface each link implements (`Dispenser`, `GateMiddleware`); a **concrete handler** is one link (`GreedyNoteHandler`, `BacktrackingNoteHandler`; `AuditLog`, `Blacklist`, `CapacityCheck`); the **successor** is the next link it forwards to; the **client** knows only the first link (`Atm`, `Pipeline`). *"Dispenser", "note", "gate" and "blacklist" are domain vocabulary, not GoF terms.*
+
 **Trigger (non-obvious).**
 * you write `if (!a(r)) return; if (!b(r)) return; ...` and **the set or order of checks differs per caller or deployment** (the EV gate skips the ban list)
 * "who handles this?" is decided by the data (which notes are left, what level this log line is)
@@ -394,6 +419,8 @@ flowchart LR
 ## 6. Template Method
 
 **Intent.** A base class owns the **order** of an algorithm in one `final` method; subclasses supply only the steps that differ. The base calls the subclass ("don't call us, we'll call you").
+
+**Vocabulary.** The **template method** is the one `final` method that owns the step order (`ExitFlow.run()`); the **primitive operations** are the steps subclasses supply (`computeFee`, `collect`) plus the optional **hook** (`afterPayment`); the **abstract class** is the base that calls the subclass — "don't call us, we'll call you" (`ExitFlow`); a **concrete class** fills the varying steps (`HourlyCash`, `HourlyCard`, `FlatCash`, `FlatCard`). *"Exit", "fee", "collect" and "receipt" are domain vocabulary, not GoF terms.*
 
 **Trigger (non-obvious).**
 * two classes with the same step sequence that differ in a line or two; **a bug fixed in one copy stays alive in the other**

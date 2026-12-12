@@ -76,6 +76,8 @@ The exit flow is written three times: kiosk, gate controller, mobile app. Each o
 
 **Definition.** Convert the interface of a class you cannot (or should not) change into the interface your code expects.
 
+**Vocabulary.** The **target** is the interface your code expects (`PaymentProcessor`); the **adaptee** is the foreign class you cannot change (`StripeLikeClient`, `PayPalLikeSdk`); the **adapter** is the wrapper that translates one into the other (`StripeAdapter`, `PayPalAdapter`); the **client** depends only on the target (`CheckoutService`). *"Payment", "charge" and "currency" are domain vocabulary, not GoF terms.*
+
 ```mermaid
 classDiagram
     direction LR
@@ -155,6 +157,8 @@ Prefer the object adapter: it is [composition](../../OOP/README.md#3-composition
 ## 2. Decorator
 
 **Definition.** Add a responsibility to **one object** by wrapping it in another object of the **same interface** that always forwards the call and adds something around it. The client picks and stacks wrappers at runtime.
+
+**Vocabulary.** The **component** is the shared interface (`PricingPolicy`); the **concrete component** is the object you wrap (`HourlyPricing`); the **decorator** is a same-interface wrapper that holds the inner policy and adds one rule (`EvSurcharge`, `WeekendDiscount`, `DailyCap`). "Decorator" is a *role* a class plays, not a fixed name — the client stacks them at runtime. *"Stay", "pricing" and "surcharge" are domain vocabulary, not GoF terms.*
 
 ```mermaid
 classDiagram
@@ -245,6 +249,8 @@ new BufferedReader(new InputStreamReader(new GZIPInputStream(new ByteArrayInputS
 
 **Definition.** One simple entry point over several collaborators that must be used together in a fixed way.
 
+**Vocabulary.** The **facade** is the single entry point (`ExitDesk`); the **subsystem** is the set of collaborators it shields (`TicketRepository`, `Pricing`, `PaymentProcessor`, `SpotRegistry`); the **client** depends on the facade alone (`Kiosk`, the gate controller, the mobile app). *"Exit desk", "ticket" and "spot" are domain vocabulary, not GoF terms.*
+
 ```mermaid
 flowchart LR
     K["Kiosk"] --> F["ExitDesk (facade)"]
@@ -309,6 +315,8 @@ From [the run](java/03_facade/Main.java):
 
 **Definition.** A stand-in with the **same interface** as the real object that **controls access** to it. Unlike a decorator, it may decline to forward.
 
+**Vocabulary.** The **subject** is the shared interface (`FloorMap`, `SpotAdmin`, `RateCard`); the **real subject** is the object that does the work (`RealFloorMap`, `RealSpotAdmin`, `RealTariff`); the **proxy** is the same-interface stand-in that controls access (`LazyFloorMap`, `ProtectedSpotAdmin`, `RemoteRateCard`, `CachingRateCard`). Each kind controls one thing — *when*, *who*, *where*, *whether* — so virtual/protection/remote/caching are GoF names, not domain words.
+
 Same box diagram as the decorator; the difference is in the body of the method, not in the shape.
 
 | Kind | Controls | Class in [the run](java/04_proxy/Main.java) | What it does with the call | Checked |
@@ -365,6 +373,8 @@ Proxies compose: `new CachingRateCard(new RemoteRateCard(url))`.
 ## 5. Composite
 
 **Definition.** Compose objects into a **tree** and let clients treat one object and a group of objects through the **same interface**.
+
+**Vocabulary.** The **component** is the shared interface (`Space`); the **leaf** is an individual element with no children (`Spot`); the **composite** is a group that holds children through the same interface (`Zone`); the **client** treats leaf and composite identically. *"Floor", "spot", "zone" and "capacity" are domain vocabulary, not GoF terms.*
 
 ```mermaid
 classDiagram

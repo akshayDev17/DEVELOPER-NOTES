@@ -3,7 +3,7 @@
 > **Module question:** Which shared collection do you reach for, and what does it still *not* do for you?
 > **Cross-cutting threads:** Failure modes · Tradeoff ledger
 > **Domain spine:** The parking lot: a `spotId → Ticket` map, a lane of waiting vehicles, and a list of display-board listeners.
-> **Language:** Java ([java/](java/)). C++, Python and Go appear only in collapsible notes, where they differ in a way that matters.
+> **Language:** Java ([java/](java/)) is the runnable primary; Go equivalents live in [go/](go/) as runnable single-file demos. C++ and Python appear only in collapsible notes, where they differ in a way that matters.
 
 This is module 4 of **[Phase 4](../../README.md#phase-4-concurrency-thread-safety--state-synchronization)**. It uses the vocabulary of [Concurrency 1](../01-thread-fundamentals/README.md) (race, atomicity, visibility), the locks of [Concurrency 2](../02-synchronization-primitives/README.md) and the CAS idea of [Concurrency 3](../03-lock-free-concurrency/README.md). The full producer-consumer and cache designs are in [Concurrency 5](../05-classic-concurrency-patterns/README.md). Here you get the parts they are built from.
 
@@ -19,6 +19,19 @@ This is module 4 of **[Phase 4](../../README.md#phase-4-concurrency-thread-safet
 | Worked example | [java/06_parking_lot](java/06_parking_lot/Main.java) |
 
 Run any example from its folder: `javac -Xlint:all -d out Main.java && java -cp out Main`
+
+**Go equivalents** live in [go/](go/) — one flat file per section, mapping each `java.util.concurrent` class to its idiomatic Go counterpart (a channel, `map`+`RWMutex`, `sync.Map`, `atomic.Value`, or mutex+sorted slice):
+
+| Section | Go equivalent |
+| :--- | :--- |
+| 1. `ConcurrentHashMap` | [`go/concurrent_hash_map.go`](go/concurrent_hash_map.go) — `map` + `sync.RWMutex` (and `sync.Map`) |
+| 2. `synchronizedMap` vs `ConcurrentHashMap` | [`go/synchronized_vs_concurrent.go`](go/synchronized_vs_concurrent.go) — `Mutex` vs `RWMutex` |
+| 3. `BlockingQueue` | [`go/blocking_queue.go`](go/blocking_queue.go) — a buffered `chan` |
+| 4. `CopyOnWriteArrayList` | [`go/copy_on_write.go`](go/copy_on_write.go) — `atomic.Value` + copy-on-write slice |
+| 5. Ordered and concurrent (nearest free spot) | [`go/ordered_free_spots.go`](go/ordered_free_spots.go) — `Mutex` + sorted slice |
+| Worked example | [`go/parking_lot.go`](go/parking_lot.go) — the whole spine in three idioms |
+
+Run any: `go run <file>.go`
 
 **How to read the output.** Races are not repeatable, so:
 

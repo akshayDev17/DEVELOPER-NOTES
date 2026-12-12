@@ -1,110 +1,132 @@
-# WebSocket Chat Server — Thought Tree (with LLD-tool retrieval)
+# WebSocket — Thought Tree (with LLD-tool retrieval)
 
-🔙 [Back to LLD Problem Solutions](./README.md) · [Back to the tool catalog](../tool-catalog.md)
+🔙 [Back to LLD Problem Solutions](./README.md) · [Back to the tool catalog](../tool-catalog.md) · [Ref: Communication Paradigms (HLD)](../../high-level-design/networking-foundations/02-communication-paradigms/README.md)
 
-> **Problem (verbatim, thin)**: "Design a WebSocket-based chat server — manage live connections and route messages between users."
+> **Problem (verbatim, thin)**: "Design a WebSocket server — connection handling, frame parsing, and fan-out."
 
 ---
 
 ## Seed — observe, don't abstract
 
-> "What does a chat server *do*? A client opens a connection; the server must **remember it** so it can push messages later. When one client sends a message, the server must decide **who receives it** and deliver. When a client leaves, the server must **forget it**. So the verbs are **connect** (register the socket), **send** (route a message), and **disconnect** (unregister) — and the core is a **registry of live connections** plus a **routing decision**. Nothing else is given."
+> "Before any class, what *is* a WebSocket server? A client makes an HTTP request that says `Upgrade: websocket`; the server answers `101 Switching Protocols`; and from then on the two sides exchange **frames** — text, binary, close, ping, pong — over one held TCP connection, each side sending whenever it wants. So the verbs are **upgrade** (the handshake), **send/receive** (frames), **keepalive** (ping/pong), and **close** — and the core is a **held connection per client**, the one thing that makes a WebSocket server fail differently from an HTTP server."
+
+That last clause is the whole problem. HTTP holds *nothing* between requests; WebSocket holds a socket per client, forever, which is where every disaster-path failure lives (the module's §4 "What the server pays").
 
 ---
 
 ## The thought stream (with tool retrieval)
 
-### Thought 1 — the server must remember every live connection → a concurrent registry
+### Thought 1 — the handshake is an HTTP request before it's a socket → validate at the boundary
 
-> "To push to user X, I need X's open socket. So there is a shared map `sessionId → connection`, read and written by every thread that handles a connect/send/disconnect."
+> "A WebSocket connection *begins* as an HTTP `GET` with `Upgrade: websocket`, a `Sec-WebSocket-Key`, and an `Origin` header. So the server must parse the upgrade, derive `Sec-WebSocket-Accept`, and switch to frames. But the handshake can carry cookies, and a page on *any* origin can ask the browser to open the socket — so the server must check `Origin` and answer `403` unless it means to take input from any page."
 
-**Clarifying question #1 — "Is this single-connection or many concurrent connections?"**
+**Clarifying question #1 — "Do we accept sockets from any web page, or only our own origin?"**
+
+*Observation that birthed it:* the handshake is an HTTP request (cookies included), and the RFC says a server not meant to take input from any page SHOULD check `Origin`.
+
+**The fork:**
+- **Accept any origin** → a malicious page talks to the server as the logged-in visitor (the module's "any web page can't hurt my socket server" trap).
+- **Check `Origin`** → refuse unknown origins with `403`, before the socket is granted.
+
+🧰 **Retrieve: validation at the boundary [L3]** — the Origin check sits *on* the handshake seam, the first gate before the connection object is born.
+
+### Thought 2 — a connection has phases → state
+
+> "A connection is not one thing. It is `CONNECTING` (handshake in flight) → `OPEN` (frames flow) → `CLOSING` (close frame sent) → `CLOSED`. What is legal depends on the phase: you cannot send on a connecting socket, and a frame after `CLOSED` is an error."
+
+**Clarifying question #2 — "Is a connection a flag, or does it have phases with phase-specific rules?"**
+
+*Observation that birthed it:* the socket passes through phases, and each phase allows different actions.
+
+**The fork:**
+- **A `boolean isOpen`** → too weak; can't distinguish "connecting" from "closing" from "closed".
+- **Phases** → each phase is its own object.
+
+🧰 **Retrieve: State [L4]** — a `ConnectionState` interface with `ConnectingState` / `OpenState` / `ClosingState` / `ClosedState`; the `Connection` delegates to its current state.
+
+### Thought 3 — after the `101`, bytes are frames, and each opcode is a different job → a chain of handlers
+
+> "After the handshake the stream is WebSocket frames, not HTTP. A frame carries an opcode: text `0x1`, binary `0x2`, close `0x8`, ping `0x9`, pong `0xA`. Each opcode means a different action — a text frame is a message, a ping must be answered with a pong, a close must tear the socket down. A monolithic `if opcode == …` is a switch that grows every time a new opcode matters."
+
+**Clarifying question #3 — "How is a frame routed to the right handling?"**
+
+*Observation that birthed it:* one byte stream, many frame kinds, each needing different work.
+
+**The fork:**
+- **A big `switch(opcode)`** → brittle; adding an opcode edits the dispatcher.
+- **A chain of handlers** → each handler owns one opcode, handles it or forwards.
+
+🧰 **Retrieve: Chain of Responsibility [L4]** — `FrameHandler` interface with `TextHandler` / `BinaryHandler` / `CloseHandler` / `PingHandler` / `PongHandler`, each `handle(frame)` returns "mine" or passes it down.
+
+### Thought 4 — to reach client B, the server must remember B → a concurrent registry
+
+> "A message for client B can only be delivered over B's socket. So the server keeps a shared map `sessionId → connection`, written by every thread that runs an upgrade, a message, or a close — concurrently."
+
+**Clarifying question #4 — "One connection at a time, or many concurrent ones?"**
 
 *Observation that birthed it:* connections arrive and die constantly, from many clients at once — the registry is shared mutable state.
 
-**The fork:** single-threaded → a plain `HashMap`; concurrent → a thread-safe map.
+**The fork:**
+- **A plain `HashMap`** → races on concurrent `put`/`remove`.
+- **A thread-safe map** → atomic single operations.
 
-🧰 **Retrieve: `ConcurrentHashMap` [L2]** — `sessionId → Connection`. Individual ops are atomic (safe `put/remove/get`), and compound needs are handled by its atomic `computeIfAbsent/remove(k,v)` methods.
+🧰 **Retrieve: `ConcurrentHashMap` [L2]** — the registry; `put`/`get`/`remove` are atomic, and `remove(key, value)` removes only the *expected* connection (no tearing down someone else's reconnected socket).
 
-### Thought 2 — a message fans out to many → observer / pub-sub
+### Thought 5 — one message reaches many → observer / pub-sub
 
-> "A message to a room must reach N connections; a status change must notify subscribers. That's *one source, many listeners*, and the source must not know who the listeners are."
+> "A seat-map update or a chat message goes from one source to many connections. The source must not know who is listening, and the listeners must not know about each other."
 
-**Clarifying question #2 — "Who receives a message — one user, a room, or everyone?"**
+**Clarifying question #5 — "Who receives a message — one peer, or a set?"**
 
-*Observation that birthed it:* delivery is one-to-many, and the sender is decoupled from the recipients.
+*Observation that birthed it:* delivery is one-to-many and decoupled.
 
-**The fork:** hardcoded recipients → coupling; decoupled → a subscription model.
+**The fork:**
+- **Hardcode recipients** → coupling.
+- **A subscription model** → publish to a topic; subscribers get it.
 
-🧰 **Retrieve: Observer [L4]** (in-process) or **Pub/Sub [L4]** (cross-process) — a `Room`/`Topic` is the subject; `Connection`s subscribe; the subject publishes to listeners it knows only by interface.
+🧰 **Retrieve: Observer [L4]** (in-process) / **Pub/Sub [L4]** (cross-node). For LLD, a `Topic` holds its subscriber `Connection`s and `publish()` fans out. *The cross-node half is the HLD altitude:* Redis Pub/Sub is at-most-once, Redis Streams at-least-once — the module's §4 "Fanning out to the right node."
 
-### Thought 3 — many sockets, but threads are expensive → pool + queue
+### Thought 6 — the browser has no backpressure → a bounded outbound queue
 
-> "Hundreds of connections each produce messages. Spawning one thread per connection dies at scale; you want a fixed set of workers draining a queue of incoming messages."
+> "The browser `WebSocket` interface gives the app no way to say 'slow down.' If messages arrive faster than the client drains them, memory grows without bound (the module's failure code F8). So the *server* must cap each connection's outbound queue and drop a slow client to a snapshot instead of buffering forever."
 
-**Clarifying question #3 — "How do we process messages without a thread per connection?"**
+**Clarifying question #6 — "Is the outbound buffer unbounded, or capped?"**
 
-*Observation that birthed it:* connections vastly outnumber the threads you can afford; work must be queued and drained.
+*Observation that birthed it:* the browser can't backpressure the server, so the server must backpressure itself.
 
-**The fork:** thread-per-connection → unbounded; workers-over-a-queue → bounded.
+**The fork:**
+- **Unbounded queue** → a slow client's queue grows until the node dies.
+- **Bounded queue + snapshot** → cap the queue; on overflow, drop the slow client and hand it a snapshot to resync.
 
-🧰 **Retrieve: `ExecutorService` / thread pool [L1/L3] + `BlockingQueue` [L2] + producer-consumer [L4]** — producers (connection readers) enqueue; a fixed worker pool drains.
+🧰 **Retrieve: bounded buffer [L2]** — a `BlockingQueue` with a fixed capacity; overflow is the trigger to demote a client to snapshot-resync.
 
-### Thought 4 — a client's messages must stay in order → a per-connection queue
+### Thought 7 — the reconnect storm → random backoff
 
-> "If I send 'A' then 'B', the server must deliver 'A' then 'B'. A single shared queue processed by many workers would let B overtake A."
+> "When the server restarts, every client notices the drop and reconnects *at once* — the RFC calls a herd of immediate reconnects 'what amounts to a denial-of-service attack.' Clients SHOULD delay the first attempt a random amount, then grow later delays."
 
-**Clarifying question #4 — "Does per-connection order matter?"**
+**Clarifying question #7 — "Do we reconnect immediately, or back off?"**
 
-*Observation that birthed it:* chat reads as a timeline; reordering is visibly wrong.
+*Observation that birthed it:* a restart turns N clients into N simultaneous reconnects (the module's F3).
 
-**The fork:** best-effort → reordered chat; ordered → a FIFO per connection.
+**The fork:**
+- **Immediate retry** → the restarted service is knocked over again.
+- **Random first delay, then backoff** → the herd spreads out.
 
-🧰 **Retrieve: `BlockingQueue` [L2] (FIFO)** — one outbound queue per connection, drained in order.
+🧰 **Retrieve: back-off with jitter [L3]** — random first delay (the RFC's 0–5 s example), then truncated binary exponential backoff.
 
-### Thought 5 — one connection manager → singleton
+### Thought 8 — ordered within a connection, nothing replayed across a reconnect → gap detection
 
-> "The registry and the dispatcher are one shared thing; two of them means two registries and lost messages."
+> "TCP delivers frames in order *within* one connection. But RFC 6455 has no acknowledgement and no resume — if a connection drops and reconnects, the server has no idea what the client missed. 'Missed message' recovery is yours to build."
 
-**Clarifying question #5 — "One manager, or many?"**
+**Clarifying question #8 — "Do we replay missed messages across a reconnect?"**
 
-🧰 **Retrieve: Singleton [L4]** — `ConnectionManager.getInstance()` owning the registry and the dispatch.
+*Observation that birthed it:* the protocol gives ordering, not resumption — the module's "WebSocket guarantees delivery" trap.
 
-### Thought 6 — "send" means different things → routing strategy
+**The fork:**
+- **Nothing** → a reconnected client silently misses whatever happened while it was gone.
+- **Event ids + gap detection** → each message carries a monotonic id; on reconnect the client reports its last id and the server resends (or sends a snapshot if the gap is too old).
 
-> "'Send' is not one rule: direct to one user, fan-out to a room, or broadcast to everyone. The routing varies."
-
-**Clarifying question #6 — "Is routing fixed or multi-mode?"**
-
-*Observation that birthed it:* the destination policy differs by message type.
-
-**The fork:** a big `if/else` on target type → brittle; a swappable router → clean.
-
-🧰 **Retrieve: Strategy [L4]** — `RoutingStrategy` (`DirectRouting`, `RoomRouting`, `BroadcastRouting`).
-
-### Thought 7 — each connection's outbound buffer is touched by one writer → confinement
-
-> "If exactly one thread (the connection's writer) owns its outbound queue, then there is no race on that queue — no lock needed, by construction."
-
-**Clarifying question #7 — "Can we remove sharing instead of locking it?"**
-
-*Observation that birthed it:* not all shared state needs a lock; some can be *confined* to one thread.
-
-**The fork:** lock every queue → contention; confine → no lock.
-
-🧰 **Retrieve: thread confinement [L3]** — one writer per connection's send buffer; the registry is the *only* lock-contended structure.
-
-### Thought 8 — a retried send may deliver twice → idempotency
-
-> "If the client retries (network blip), the same logical message may be routed twice. The receiver must not show a duplicate."
-
-**Clarifying question #8 — "Do we deduplicate retries?"**
-
-*Observation that birthed it:* retries + at-least-once delivery → duplicates.
-
-**The fork:** ignore → duplicate bubbles; dedup → one delivery per logical message.
-
-🧰 **Retrieve: idempotency key [L3]** — each message carries a client-generated id; the receiver (or a per-connection dedup set) skips already-seen ids.
+🧰 **Retrieve: event id + gap detection [L3]** — the same `Last-Event-ID`-style resync the SSE shape uses; the WebSocket must build it because RFC 6455 won't.
 
 ---
 
@@ -112,45 +134,70 @@
 
 ```mermaid
 classDiagram
+    class WebSocketServer {
+        -ConnectionRegistry registry
+        -FrameHandler firstHandler
+        +accept(socket) void
+    }
+    class HandshakeHandler {
+        +handle(req) Connection
+        -checkOrigin(req) boolean
+        -computeAccept(key) string
+    }
+
     class Connection {
-        -String sessionId
-        -BlockingQueue~Message~ outbound
+        -String id
+        -ConnectionState state
+        -BlockingQueue~Frame~ outbound
         +send(Message) void
+        +receive(Frame) void
         +close() void
     }
-    class ConnectionManager {
+    class ConnectionState {
+        <<interface>>
+        +onFrame(Connection, Frame) void
+        +onClose(Connection) void
+    }
+    class ConnectingState
+    class OpenState
+    class ClosingState
+    class ClosedState
+    ConnectionState <|.. ConnectingState
+    ConnectionState <|.. OpenState
+    ConnectionState <|.. ClosingState
+    ConnectionState <|.. ClosedState
+    Connection o-- ConnectionState
+
+    class FrameHandler {
+        <<interface>>
+        +handle(Connection, Frame) boolean
+    }
+    class TextFrameHandler
+    class BinaryFrameHandler
+    class CloseFrameHandler
+    class PingFrameHandler
+    class PongFrameHandler
+    FrameHandler <|.. TextFrameHandler
+    FrameHandler <|.. BinaryFrameHandler
+    FrameHandler <|.. CloseFrameHandler
+    FrameHandler <|.. PingFrameHandler
+    FrameHandler <|.. PongFrameHandler
+    WebSocketServer o-- FrameHandler : "chain"
+
+    class ConnectionRegistry {
         -ConcurrentHashMap~String, Connection~ connections
         +register(Connection) void
         +unregister(String) void
         +get(String) Connection
-        +route(Message) void
     }
-    ConnectionManager o-- Connection : owns registry
+    WebSocketServer *-- ConnectionRegistry
 
-    class MessageRouter {
-        <<interface>>
-        +route(Message) void
-    }
-    class DirectRouting
-    class RoomRouting
-    class BroadcastRouting
-    MessageRouter <|.. DirectRouting
-    MessageRouter <|.. RoomRouting
-    MessageRouter <|.. BroadcastRouting
-    ConnectionManager o-- MessageRouter
-
-    class Room {
+    class Topic {
         -List~Connection~ subscribers
         +subscribe(Connection) void
         +publish(Message) void
     }
-    Room o-- Connection : notifies
-
-    class WorkerPool {
-        -BlockingQueue~Message~ inbound
-        +submit(Message) void
-    }
-    WorkerPool ..> MessageRouter : drains to
+    Topic o-- Connection : notifies
 ```
 
 ---
@@ -159,21 +206,21 @@ classDiagram
 
 | Fork | Tool retrieved | Level | Why *this* tool |
 |---|---|---|---|
-| remember live connections | `ConcurrentHashMap` | L2 | shared `sessionId → socket` map, atomic ops |
-| one-to-many delivery | **Observer / Pub-Sub** | L4 | decoupled subject → listeners |
-| many sockets, few threads | **thread pool** + `BlockingQueue` + **producer-consumer** | L1/L2/L4 | bounded workers drain a queue |
-| per-connection order | `BlockingQueue` (FIFO) | L2 | one outbound queue per connection |
-| one manager | **Singleton** | L4 | single registry + dispatcher |
-| routing varies | **Strategy** | L4 | swappable destination policy |
-| remove the race instead of locking it | **thread confinement** | L3 | one writer per connection buffer |
-| retries deliver twice | **idempotency key** | L3 | dedup by message id |
+| handshake carries cookies; any origin can open it | **validation at the boundary** | L3 | the Origin check gates the seam before the socket exists |
+| a connection has phases | **State** | L4 | legal actions differ per phase (connecting/open/closing/closed) |
+| one byte stream, many frame opcodes | **Chain of Responsibility** | L4 | each handler owns one opcode; new opcodes append, don't edit |
+| the server must remember every peer | **`ConcurrentHashMap`** | L2 | shared sessionId→connection map, atomic ops |
+| one message reaches many | **Observer** (in-process) | L4 | decoupled subject→subscribers; cross-node is Pub/Sub (HLD) |
+| the browser can't backpressure | **bounded buffer** | L2 | cap the outbound queue; overflow → drop to snapshot |
+| a restart herds every client | **back-off with jitter** | L3 | random first delay + truncated exponential backoff |
+| RFC 6455 has no resume | **event id + gap detection** | L3 | resync across reconnect is yours to build |
 
 ---
 
 ## Rote traps to avoid
 
-- ❌ Opening with "we'll use Observer + Singleton + a thread pool" before observing *why* (one-to-many delivery, one shared registry, many sockets / few threads).
-- ❌ `HashMap` for the connection registry — it's written from many threads; use `ConcurrentHashMap`.
-- ❌ Thread-per-connection at scale — unbounded; a bounded worker pool over a queue is the tool.
-- ❌ Locking every per-connection buffer when the writer can simply be **confined** to one thread.
-- ❌ Treating "send" as one method when routing is genuinely multi-mode (direct / room / broadcast).
+- ❌ Opening with "we'll use Observer + a `ConcurrentHashMap`" before observing *why* (one-to-many delivery, a shared registry of held connections).
+- ❌ "WebSocket is HTTP" — only the handshake is HTTP; after the `101` the bytes are frames, so frame parsing is a *separate* concern from the handshake.
+- ❌ Forgetting the `Origin` check — the handshake is an HTTP request with cookies, and any page can open a socket.
+- ❌ Assuming delivery across a reconnect — RFC 6455 orders within one connection and replays nothing; resumption is your code.
+- ❌ An unbounded outbound queue — the browser has no backpressure, so the server must cap it or a slow client kills the node.
