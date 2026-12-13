@@ -6,6 +6,23 @@
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — the streamer's feed is a source, not a viewer → ingest](#thought-1--the-streamers-feed-is-a-source-not-a-viewer--ingest)
+   - [Thought 2 — one bitrate cannot serve a million viewers → transcode a ladder](#thought-2--one-bitrate-cannot-serve-a-million-viewers--transcode-a-ladder)
+   - [Thought 3 — "almost instantly" is the hard part → segment granularity](#thought-3--almost-instantly-is-the-hard-part--segment-granularity)
+   - [Thought 4 — a million viewers cannot pull from one origin → CDN fan-out](#thought-4--a-million-viewers-cannot-pull-from-one-origin--cdn-fan-out)
+   - [Thought 5 — chat is a second pipeline with the opposite shape → WebSocket fan-out](#thought-5--chat-is-a-second-pipeline-with-the-opposite-shape--websocket-fan-out)
+   - [Thought 6 — "1M watching" is a number we cannot count exactly → approximate](#thought-6--1m-watching-is-a-number-we-cannot-count-exactly--approximate)
+   - [Thought 7 — a live moment cannot be retried → the pipeline must fail over](#thought-7--a-live-moment-cannot-be-retried--the-pipeline-must-fail-over)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps to avoid](#rote-traps-to-avoid)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "Before a single box, what *is* this thing? A streamer plays and a million people watch the **same moment** — what they do on screen must reach every one of them **almost instantly** (sub-second glass-to-glass), not a few seconds late, so the whole product is a **low-latency pipeline** — **ingest** the streamer's feed, **transcode** it into a ladder of qualities, cut it into **segments**, and **fan those segments out** to a million concurrent viewers — with a **chat side-channel** running alongside it."

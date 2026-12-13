@@ -6,6 +6,23 @@
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — "fetch the entire web" is a work list that never empties → the frontier](#thought-1--fetch-the-entire-web-is-a-work-list-that-never-empties--the-frontier)
+   - [Thought 2 — a page's links cluster on one host → politeness](#thought-2--a-pages-links-cluster-on-one-host--politeness)
+   - [Thought 3 — every fetch needs hostname → IP → cache DNS](#thought-3--every-fetch-needs-hostname--ip--cache-dns)
+   - [Thought 4 — the web links to the same page from everywhere → dedup](#thought-4--the-web-links-to-the-same-page-from-everywhere--dedup)
+   - [Thought 5 — pages are blobs; search needs terms → the inverted index](#thought-5--pages-are-blobs-search-needs-terms--the-inverted-index)
+   - [Thought 6 — building that index over billions of pages → a batch pipeline](#thought-6--building-that-index-over-billions-of-pages--a-batch-pipeline)
+   - [Thought 7 — "which result first?" → ranking](#thought-7--which-result-first--ranking)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps to avoid](#rote-traps-to-avoid)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "Before a single box, what *does* a web crawler do? It starts from a few seed URLs, fetches a page, finds every link inside it, fetches those, and repeats until — in principle — it has touched the **entire web**, all *without hammering any one site* (politeness) and *without fetching the same page twice* (dedup); then it turns every fetched page into a **searchable inverted index** so a later query can find, among billions of pages, the ones that mention a term."

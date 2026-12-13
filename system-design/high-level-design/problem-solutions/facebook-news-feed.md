@@ -8,6 +8,23 @@ That is the whole brief. No scale, no features, no constraints. Here is the thin
 
 ---
 
+## Contents
+
+1. [Seed](#seed)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — "who you know" is a graph, not a table](#thought-1--who-you-know-is-a-graph-not-a-table)
+   - [Thought 2 — the graph is read far more than it is written](#thought-2--the-graph-is-read-far-more-than-it-is-written)
+   - [Thought 3 — one post, many feeds](#thought-3--one-post-many-feeds)
+   - [Thought 4 — the feed is ranked, not chronological](#thought-4--the-feed-is-ranked-not-chronological)
+   - [Thought 5 — the feed is assembled from many sources](#thought-5--the-feed-is-assembled-from-many-sources)
+   - [Thought 6 — follow the data: where does each record live?](#thought-6--follow-the-data-where-does-each-record-live)
+   - [Thought 7 — ranking needs signals (does anyone observe?)](#thought-7--ranking-needs-signals-does-anyone-observe)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps](#rote-traps)
+
+---
+
 ## Seed
 
 > "Before a single box, what *is* this thing? I open the app and see a vertical list of posts. But they are not just posts — they are posts from my friends, from pages I follow, from groups I joined, and they arrive in an order that is clearly *not* chronological: my sister's photo outranks a page I haven't engaged with in months. So two things are load-bearing from the start. First, the feed is a view over a **social graph** — 'who and what you know' (friends, pages, groups) is a web of connections the system must walk just to decide *whose* posts are even candidates. Second, the feed is **ranked**, not assembled — order is a computation over that graph, not a sort by timestamp. The core is the graph plus the ranking; the fan-out is downstream of both."

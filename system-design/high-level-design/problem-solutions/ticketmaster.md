@@ -6,6 +6,25 @@
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — 100k people converge on ONE seat → the store is stampeded](#thought-1--100k-people-converge-on-one-seat--the-store-is-stampeded)
+   - [Thought 2 — "buy" is really hold → pay → confirm, so a seat needs a held state](#thought-2--buy-is-really-hold--pay--confirm-so-a-seat-needs-a-held-state)
+   - [Thought 3 — the hold is a check-then-act race → the claim must be atomic](#thought-3--the-hold-is-a-check-then-act-race--the-claim-must-be-atomic)
+   - [Thought 4 — the availability bit and the order are two shapes → split the gate from the ledger](#thought-4--the-availability-bit-and-the-order-are-two-shapes--split-the-gate-from-the-ledger)
+   - [Thought 5 — confirm is async and can be retried → idempotency](#thought-5--confirm-is-async-and-can-be-retried--idempotency)
+   - [Thought 6 — the hold can expire while the winner is still paying → fencing](#thought-6--the-hold-can-expire-while-the-winner-is-still-paying--fencing)
+   - [Thought 7 — half the queue is bots, and the sale shares the site → per-user limits + isolation](#thought-7--half-the-queue-is-bots-and-the-sale-shares-the-site--per-user-limits--isolation)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+   - [The tree](#the-tree)
+   - [The collapsed diagram](#the-collapsed-diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps to avoid](#rote-traps-to-avoid)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "Before a single box, what *is* this thing? A hundred thousand people all hit 'buy' for the *same seat* at 10:00:00, and exactly one of them may get it — so this is not a shop, it is a **race** for a finite, single-item resource, with two verbs — **hold** (grab this seat for me, briefly) and **confirm** (I've paid, make it mine) — where the only rule that may never break is **zero double-booking**."

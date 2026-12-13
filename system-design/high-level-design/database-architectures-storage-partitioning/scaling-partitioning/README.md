@@ -122,7 +122,7 @@
 - **Local index (document-partitioned)**: the index is stored *with* the data partition → each partition indexes only its own rows. Simple, write-friendly (index write is local), but a query on the indexed column must hit **every shard** (scatter-gather). Used by Cassandra secondary indexes, MongoDB.
 - **Global index (term-partitioned)**: the index is itself partitioned by the *indexed value* → a point lookup hits exactly one index shard (fast, no scatter), but **writes now touch two partitions** (data write + index write) and the two are hard to keep transactionally atomic — DynamoDB GSIs are updated asynchronously (eventually consistent). Used by DynamoDB GSI, Elasticsearch.
 
-### Hot Shards & Mitigations
+### Hot Shards & Mitigations <a name="hot_shards"></a>
 
 - **Symptom**: one shard takes disproportionate load (celebrity account, trending topic, today's timestamps) — it saturates CPU/IO while siblings idle; a hot shard defeats the whole point of sharding.
 - **Salting**: append a random suffix to the hot key and split it across shards:
@@ -132,9 +132,21 @@
 - **Compound / prefix keys**: `user_id:timestamp` — a hot user's rows spread across partitions by the timestamp suffix while per-user range scans stay intact.
 - **Split the hot shard**: if a partition is too large/hot, split it into smaller ranges (HBase region split, Cassandra adding tokens) so the load spreads over more nodes.
 - **Cache the hot key**: serve the celebrity's profile from a cache so the underlying shard stays cold.
+- **Replicate the hot key**: keep extra read copies of just that key on several nodes and read from any of them — no key-rewrite and no fan-out, but it only helps reads and the copies must be kept in sync (writes still hit one primary).
+- **Detect first, then mitigate**: none of the above should be applied to every key. Find the hot ones with per-key request counters over a sliding window, or a heavy-hitters sketch (Count-Min Sketch / Space-Saving top-K) when the key space is too large to count exactly; flag keys above a threshold and apply a mitigation to those only.
+- **Which fix when**:
+
+  | Hot-key shape | First choice | Fallback |
+  |---|---|---|
+  | Read-heavy (profile, product page) | **Cache** the key, then **replicate** | Salt (costs fan-out) |
+  | Write-heavy (counter, flash-sale stock) | **Salt** + aggregate on read | Split the shard, or isolate the key |
+  | A hot *range* (monotonic keys, today's timestamps) | **Split the hot shard** / compound key | Change the shard key |
+
+- **Orthogonal to the placement function**: ring, vnodes, jump hash and mod-N all place a *key* on one node, so none of them spreads *one key's requests*. Mitigations therefore live **above** placement. The one difference: a ring can add or move a node's arcs to shed a hot range, while [jump consistent hash](#jump-consistent-hash) has no weights and can only grow at the end — so with jump hash, hot keys must be handled by caching, replication or salting, never by moving ranges.
+- **Not to be confused with** a *hot-key expiry stampede* (a cached hot key expires and many readers miss at once) — that is a cache-coherence problem, covered under [distributed caching](../../scalability-building-blocks/distributed-caching/README.md).
 - **Resharding/rebalancing** (see below) and **consistent hashing** are the systemic answers — the move-cost problem is exactly what consistent hashing was invented to minimize.
 
-### Resharding & Rebalancing
+### Resharding & Rebalancing<a name="resharding"></a>
 
 - Nodes join/leave and workloads drift → data must **move between shards**; the problem is **move cost** (network + I/O on both ends, and reads/writes during the move).
 - `hash(key) % N` makes this catastrophic: adding a node remaps **nearly all keys** (all caches miss at once — thundering herd, mass data movement).
@@ -147,12 +159,12 @@
 
 ---
 
-## Consistent Hashing
+## Consistent Hashing <a name="anti_entropy"></a>
 
-### The Naive `hash(key) % N` Problem
+### The Naive `hash(key) % N` Problem<a name="modulo_hashing"></a>
 
 - `shard = hash(key) % N` is simple and even — but the mapping depends on `N` itself.
-- **When `N` changes** (add or remove a node), the modulus changes for *every* key: **nearly all keys move** — only ~1/N stay put (measured: 5→6 nodes moves 832 of 1000 keys, ~5/6 ≈ 833).
+- **When `N` changes** (add or remove a node), the modulus changes for *every* key: **nearly all keys move** — only ~1/N stay put (measured: 5→6 nodes moves 832 of 1000 keys, ~5/6 ≈ 833 — [code: mod-N demo](code/consistent-hashing/main.go#L158-L165)).
 - Consequences: mass data movement, every cache entry invalidated at once (**thundering herd** — the new node is immediately hammered as all clients refill), and cluster-wide rebalancing cost.
 - Fix goal: **make key→node placement independent of N** except for the small fraction of keys that actually need to move.
 
@@ -160,6 +172,7 @@
 
 - **Both nodes and keys are hashed onto a circle** (0..2^64): `node = first node clockwise from hash(key)` (wrap at the end).
 - Adding/removing a node changes ownership **only for keys in that node's arc** — roughly `1/N` of keys (measured: adding a 6th node moves 140–178 of 1000, ~1/6 ≈ 167; removing node-2 moves exactly its ~239 owned keys, the other 761 stay put).
+- **Implementation** ([`main.go`](code/consistent-hashing/main.go)): [`buildRing`](code/consistent-hashing/main.go#L44-L51) hashes each node name to a position and sorts the slice; [`owner`](code/consistent-hashing/main.go#L53-L61) returns the first node whose position is ≥ the key's hash, and falls through to `ns[0]` when none is — that last line is the wrap-around that makes the line a circle. Measured numbers above come from the [ring demo](code/consistent-hashing/main.go#L167-L190). (The demo scans linearly; production code binary-searches the sorted slice, O(log n).)
 - Remaining keys keep their owner → **minimal data movement, caches stay warm** — this is the whole point (Karger et al. 1997, for web-cache hot-spot relief).
 - **Lumpiness caveat**: with few nodes (5–10 positions), random ring positions give uneven shares (one node may own 2× another's keys) — which is exactly what vnodes fix.
 
@@ -168,6 +181,7 @@
 - Each **physical node occupies many ring positions** (e.g., 100–1000 vnodes; Cassandra's `num_tokens` — default 16 in 4.x, 256 in older 2.x releases).
 - **Why**: many positions per node average out the lumpiness — balance goes from max/min ratio ~2.0 (5 positions) to ~1.3 (500 positions) in the demo, and stddev drops ~3×.
 - Also enables **gradual rebalancing**: a new node takes a small slice from every existing node instead of one big contiguous arc.
+- **Implementation**: [`vnodeRing`](code/consistent-hashing/main.go#L71-L80) hashes `"<node>-v000" … "<node>-v099"` as separate ring positions and reuses the same `buildRing`/`owner` — no new structure; [`physical`](code/consistent-hashing/main.go#L63-L69) strips the `-vNNN` suffix to recover the real node. Numbers above come from the [vnode demo](code/consistent-hashing/main.go#L192-L209) (balance stats: [`balanceStats`](code/consistent-hashing/main.go#L113-L136)).
 - Used by: **Cassandra** (vnodes by default), **DynamoDB** (internal token ranges), **Memcached clients** (libketama), **Riak**, ScyllaDB.
 - Trade-off: more vnodes = smoother balance but a bigger token map in memory and more movement on membership changes.
 
@@ -175,6 +189,7 @@
 
 - **Lamping & Veach (2014)**: the "modern alternative" — a *memoryless* algorithm that maps each key to a bucket with **minimal redistribution**, `O(log n)` time and **O(1) memory** (no ring stored at all).
 - Idea: simulate adding buckets one at a time; for each key, "jump" forward to the largest bucket the key lands in — the final bucket is the answer. Adding a bucket moves exactly the ~1/N of keys that fall into it (measured: 178 of 1000, ≈ 1/6).
+- **Implementation**: [`jump`](code/consistent-hashing/main.go#L86-L95); measured in the [jump demo](code/consistent-hashing/main.go#L211-L220).
 - **Constraint**: buckets are numbered `0..N-1` — it supports adding/removing only at the **end** of the list, no arbitrary node names and no weighted nodes. That's why it's ideal for shard-id / partition-id lists that fit in memory, not for named server clusters.
 - Used in: Google's internal systems and open-source ports (e.g., `go-jump-consistent-hash`); a common choice for **shard selection in DB middleware** and for mapping entities to shards when the shard list is small.
 

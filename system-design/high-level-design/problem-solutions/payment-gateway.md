@@ -6,6 +6,23 @@
 
 ---
 
+## Contents
+
+1. [Seed](#seed)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — "charge" is a handoff to someone else's system → there are several PSPs to route across](#thought-1--charge-is-a-handoff-to-someone-elses-system--there-are-several-psps-to-route-across)
+   - [Thought 2 — a PSP can fail mid-flight → the routed charge must survive a dead PSP](#thought-2--a-psp-can-fail-mid-flight--the-routed-charge-must-survive-a-dead-psp)
+   - [Thought 3 — a retry must never double-charge → exactly-once by idempotency](#thought-3--a-retry-must-never-double-charge--exactly-once-by-idempotency)
+   - [Thought 4 — the money must be provable → double-entry, append-only ledger](#thought-4--the-money-must-be-provable--double-entry-append-only-ledger)
+   - [Thought 5 — a payment is a multi-step flow that can break partway → saga, not one commit](#thought-5--a-payment-is-a-multi-step-flow-that-can-break-partway--saga-not-one-commit)
+   - [Thought 6 — our books and the PSP's books must agree → reconcile asynchronously](#thought-6--our-books-and-the-psps-books-must-agree--reconcile-asynchronously)
+   - [Thought 7 — the hot path touches money records → ACID on the synchronous path](#thought-7--the-hot-path-touches-money-records--acid-on-the-synchronous-path)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps](#rote-traps)
+
+---
+
 ## Seed
 
 > "Before a single box, what *is* this thing? A buyer taps *pay* and money must move from their card to the merchant, but the gateway never touches that money itself — it takes one request and hands the movement to one of several **payment service providers (PSPs)** that can fail mid-flight, and in every direction the one unforgivable bug is a **double charge** while the one non-negotiable requirement is that every movement be **double-entry auditable** and later **reconciled** against the PSP's own books — so the core is not the happy path but the **idempotency key** that turns a retry into a no-op, the **append-only ledger** that makes the money provable, and the **failover + reconciliation** that make a half-failed charge safe."

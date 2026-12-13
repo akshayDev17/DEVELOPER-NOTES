@@ -8,6 +8,42 @@
 
 ---
 
+## Contents
+
+1. [How to read this (the staged build)](#how-to-read-this-the-staged-build)
+2. [Stage 1 — pure text DM (two users, by phone number)](#stage-1--pure-text-dm-two-users-by-phone-number)
+   - [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+   - [Thought 1 — "receive" means the server initiates → first clarifying question](#thought-1--receive-means-the-server-initiates--first-clarifying-question)
+   - [Thought 2 — phones go offline → the message must wait somewhere → second clarifying question](#thought-2--phones-go-offline--the-message-must-wait-somewhere--second-clarifying-question)
+   - [Thought 3 — a conversation is a timeline → ordering → third clarifying question](#thought-3--a-conversation-is-a-timeline--ordering--third-clarifying-question)
+   - [Thought 4 — did they get it? → receipts → fourth clarifying question](#thought-4--did-they-get-it--receipts--fourth-clarifying-question)
+   - [Thought 5 — "by phone number" is the identity AND the address → fifth clarifying question](#thought-5--by-phone-number-is-the-identity-and-the-address--fifth-clarifying-question)
+   - [Thought 6 — where does the message live, and how does it shard? → sixth clarifying question](#thought-6--where-does-the-message-live-and-how-does-it-shard--sixth-clarifying-question)
+   - [Stage 1 — the tree](#stage-1--the-tree)
+   - [Stage 1 — the collapse: tree → diagram](#stage-1--the-collapse-tree--diagram)
+3. [Stage 2 — add media](#stage-2--add-media)
+   - [What media collides with](#what-media-collides-with)
+   - [Thought 7 — text is a record, media is a blob → upload-once, send a reference](#thought-7--text-is-a-record-media-is-a-blob--upload-once-send-a-reference)
+   - [Thought 8 — the recipient shouldn't download 50 MB just to see a bubble → a preview](#thought-8--the-recipient-shouldnt-download-50-mb-just-to-see-a-bubble--a-preview)
+   - [Thought 9 — download now or later? → media delivery is lazy](#thought-9--download-now-or-later--media-delivery-is-lazy)
+   - [Stage 2 — the delta (boxes added to Stage 1)](#stage-2--the-delta-boxes-added-to-stage-1)
+4. [Stage 3 — add groups](#stage-3--add-groups)
+   - [What groups collide with](#what-groups-collide-with)
+   - [Thought 10 — a group message is a fan-out problem](#thought-10--a-group-message-is-a-fan-out-problem)
+   - [Thought 11 — membership changes must propagate](#thought-11--membership-changes-must-propagate)
+   - [Thought 12 — "read by whom?" explodes with group size](#thought-12--read-by-whom-explodes-with-group-size)
+   - [Stage 3 — the delta (boxes added to Stage 2)](#stage-3--the-delta-boxes-added-to-stage-2)
+5. [Stage 4 — add stories (24h)](#stage-4--add-stories-24h)
+   - [What stories collide with](#what-stories-collide-with)
+   - [Thought 13 — a story is a broadcast, not a message](#thought-13--a-story-is-a-broadcast-not-a-message)
+   - [Thought 14 — "24 hours" is a TTL, the opposite of durability](#thought-14--24-hours-is-a-ttl-the-opposite-of-durability)
+   - [Thought 15 — "who viewed my story?" is high-cardinality](#thought-15--who-viewed-my-story-is-high-cardinality)
+   - [Stage 4 — the delta (boxes added to Stage 3)](#stage-4--the-delta-boxes-added-to-stage-3)
+6. [Branch → module cross-map (cumulative)](#branch--module-cross-map-cumulative)
+7. [Rote traps to avoid (the anti-checklist)](#rote-traps-to-avoid-the-anti-checklist)
+
+---
+
 ## How to read this (the staged build)
 
 Most problems are solved once. This one is solved four times — and that is the point. Each new feature is **not** a bolt-on box; it *re-enters the tree* and collides with a decision you already made. Watching **where the new feature collides** is the whole lesson:

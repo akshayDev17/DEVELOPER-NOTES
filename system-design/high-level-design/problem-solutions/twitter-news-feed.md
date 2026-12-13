@@ -6,6 +6,24 @@
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — one post, N timelines: the fan-out fork](#thought-1--one-post-n-timelines-the-fan-out-fork)
+   - [Thought 2 — the post must not wait for N writes → decouple with a queue](#thought-2--the-post-must-not-wait-for-n-writes--decouple-with-a-queue)
+   - [Thought 3 — someone must perform the N writes → the fan-out worker](#thought-3--someone-must-perform-the-n-writes--the-fan-out-worker)
+   - [Thought 4 — a timeline is a pre-materialized copy, not a live join → the read projection](#thought-4--a-timeline-is-a-pre-materialized-copy-not-a-live-join--the-read-projection)
+   - [Thought 5 — a timeline belongs to one user → shard by user ID](#thought-5--a-timeline-belongs-to-one-user--shard-by-user-id)
+   - [Thought 6 — opening the app is a hot, repeated read → cache the timeline](#thought-6--opening-the-app-is-a-hot-repeated-read--cache-the-timeline)
+   - [Thought 7 — I must see my own tweet instantly → read-your-writes](#thought-7--i-must-see-my-own-tweet-instantly--read-your-writes)
+   - [Thought 8 — a tweet carries media, and media is immutable → CDN](#thought-8--a-tweet-carries-media-and-media-is-immutable--cdn)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps to avoid](#rote-traps-to-avoid)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "Before a single box, what *is* this thing? A user writes a few hundred characters, taps 'post', and everyone who follows them sees it inside *their own* timeline the next time they scroll. So there are two verbs — **post** (one write) and **read the timeline** (one read) — but they are joined by a hidden multiplication: one post fans out to N followers, and each of those N followers sees the tweet inside a *personal* list. So the interesting object is not the tweet — it is the **timeline**, a per-user list that is secretly a *copy* of other people's tweets. The entire design hangs on one question: **when** do those N copies get materialized — when the tweet is posted, or when a follower reads?"

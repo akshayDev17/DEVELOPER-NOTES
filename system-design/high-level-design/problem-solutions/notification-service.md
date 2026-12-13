@@ -6,6 +6,23 @@
 
 ---
 
+## Contents
+
+1. [Seed](#seed)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — the caller must not wait on the slowest channel](#thought-1--the-caller-must-not-wait-on-the-slowest-channel)
+   - [Thought 2 — one notification becomes three deliveries → fan-out](#thought-2--one-notification-becomes-three-deliveries--fan-out)
+   - [Thought 3 — each channel fails in its own way → per-channel worker pools](#thought-3--each-channel-fails-in-its-own-way--per-channel-worker-pools)
+   - [Thought 4 — one notification, three wordings → a template service](#thought-4--one-notification-three-wordings--a-template-service)
+   - [Thought 5 — never send twice → idempotency](#thought-5--never-send-twice--idempotency)
+   - [Thought 6 — a channel fails transiently → retries with backoff + jitter](#thought-6--a-channel-fails-transiently--retries-with-backoff--jitter)
+   - [Thought 7 — some messages fail forever → a dead-letter queue](#thought-7--some-messages-fail-forever--a-dead-letter-queue)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps](#rote-traps)
+
+---
+
 ## Seed
 
 > "Before a single box, what *is* a notification service? One event — 'your package shipped' — must reach a user on several devices at once: a push to their phone, a text to their number, an email to their inbox — so the verbs are **send** and **deliver**, but the shape is the surprise: a single notification **fans out** into several deliveries, and each channel — push, SMS, email — is a different transport with its own failure mode, which means the whole design has to serve two guarantees at once: a notification must never arrive twice (**idempotency**) and never silently vanish (**retries + a dead-letter queue**)."

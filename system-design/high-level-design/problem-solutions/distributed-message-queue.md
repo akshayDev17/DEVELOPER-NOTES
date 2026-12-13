@@ -8,6 +8,24 @@ That is the whole brief. No throughput number, no replication factor, no deliver
 
 ---
 
+## Contents
+
+1. [Seed](#seed)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — "many consumers, each at their own pace" means consumption must not delete](#thought-1--many-consumers-each-at-their-own-pace-means-consumption-must-not-delete)
+   - [Thought 2 — one ordered append is a throughput ceiling → the log must split](#thought-2--one-ordered-append-is-a-throughput-ceiling--the-log-must-split)
+   - [Thought 3 — reading "at your own pace" needs a cursor the consumer owns](#thought-3--reading-at-your-own-pace-needs-a-cursor-the-consumer-owns)
+   - [Thought 4 — a machine dies → durability means copies, not one log](#thought-4--a-machine-dies--durability-means-copies-not-one-log)
+   - [Thought 5 — a retried send is a duplicate → at-least-once is the floor, not the ceiling](#thought-5--a-retried-send-is-a-duplicate--at-least-once-is-the-floor-not-the-ceiling)
+   - [Thought 6 — processing twice is a double side-effect → exactly-once lives at the consumer](#thought-6--processing-twice-is-a-double-side-effect--exactly-once-lives-at-the-consumer)
+   - [Thought 7 — the firehose tax is copying bytes → serve from the page cache](#thought-7--the-firehose-tax-is-copying-bytes--serve-from-the-page-cache)
+   - [Thought 8 — durability is bounded, replay is a feature → the log is retained, not infinite](#thought-8--durability-is-bounded-replay-is-a-feature--the-log-is-retained-not-infinite)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps](#rote-traps)
+
+---
+
 ## Seed
 
 > "Before a single box, what *is* this thing? A producer publishes a message, and the broker must deliver a **firehose** of such messages to **many consumers**, each reading at its **own pace**, with **durability** — nothing lost when a machine dies — and **replay** — the ability to re-read the past — which means the core is not a transient queue that forgets a message the moment someone has read it, but a **durable, append-only, partitioned log** that every consumer walks with its own cursor."

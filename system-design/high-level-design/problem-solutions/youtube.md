@@ -6,6 +6,22 @@
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — a video is a blob, not a record → where do the bytes live?](#thought-1--a-video-is-a-blob-not-a-record--where-do-the-bytes-live)
+   - [Thought 2 — one source must become many variants → transcode off the upload path](#thought-2--one-source-must-become-many-variants--transcode-off-the-upload-path)
+   - [Thought 3 — variants must be delivered close to every viewer → CDN](#thought-3--variants-must-be-delivered-close-to-every-viewer--cdn)
+   - [Thought 4 — which variant does this viewer get, right now? → adaptive bitrate streaming](#thought-4--which-variant-does-this-viewer-get-right-now--adaptive-bitrate-streaming)
+   - [Thought 5 — title / views / channel are records, not bytes → a separate, sharded metadata store](#thought-5--title--views--channel-are-records-not-bytes--a-separate-sharded-metadata-store)
+   - [Thought 6 — "views" is a write-heavy, eventually-consistent number → async aggregation](#thought-6--views-is-a-write-heavy-eventually-consistent-number--async-aggregation)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps to avoid](#rote-traps-to-avoid)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "Before a single box, what *is* this thing? I upload one video from my phone, and minutes later it plays — instantly, at the right quality — on a laptop in Tokyo, a TV in São Paulo, and a phone on patchy 3G. So one uploaded **source file** must become **many variants** (bitrates, resolutions), those variants must sit **close to every viewer**, and the **metadata** (title, channel, view count) rides alongside the bytes as something entirely different."

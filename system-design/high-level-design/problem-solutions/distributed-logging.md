@@ -6,6 +6,24 @@
 
 ---
 
+## Contents
+
+1. [Seed](#seed)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — the firehose never pauses, and it arrives faster than storage can absorb → an ingest buffer](#thought-1--the-firehose-never-pauses-and-it-arrives-faster-than-storage-can-absorb--an-ingest-buffer)
+   - [Thought 2 — metrics, logs, traces are three different shapes → polyglot persistence](#thought-2--metrics-logs-traces-are-three-different-shapes--polyglot-persistence)
+   - [Thought 3 — a metric is a high-cardinality time series → a time-series DB](#thought-3--a-metric-is-a-high-cardinality-time-series--a-time-series-db)
+   - [Thought 4 — a log is a free-form event, not a number → structured logging + search engine](#thought-4--a-log-is-a-free-form-event-not-a-number--structured-logging--search-engine)
+   - [Thought 5 — one request fans out across N services → trace context propagation](#thought-5--one-request-fans-out-across-n-services--trace-context-propagation)
+   - [Thought 6 — recording every span is itself expensive → sampling](#thought-6--recording-every-span-is-itself-expensive--sampling)
+   - [Thought 7 — billions of series, sampled every second, forever → downsampling + retention tiers](#thought-7--billions-of-series-sampled-every-second-forever--downsampling--retention-tiers)
+   - [Thought 8 — someone must be paged automatically → alert evaluation at scale](#thought-8--someone-must-be-paged-automatically--alert-evaluation-at-scale)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps](#rote-traps)
+
+---
+
 ## Seed
 
 > "Before a single box, what *is* this thing? A fleet of services — hundreds or thousands of them — each emits **metrics** (a number over time), **logs** (a free-form event), and **traces** (the path one request took through many services). Together they are a **firehose**: a continuous, never-pausing stream that arrives in bursts, is **high-cardinality** (billions of distinct series, each with its own label set), and must be **ingested, stored, queried, and alerted on** — while the storage stays bounded (so older data is **downsampled and eventually dropped**) and any one request must be **correlated** across every service it touched (so a trace has to carry its identity across process boundaries)."

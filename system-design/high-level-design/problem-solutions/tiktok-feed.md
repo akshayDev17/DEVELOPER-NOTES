@@ -6,6 +6,23 @@
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — the model needs inputs → the feature store](#thought-1--the-model-needs-inputs--the-feature-store)
+   - [Thought 2 — you cannot rank a billion videos → candidate generation + ranking](#thought-2--you-cannot-rank-a-billion-videos--candidate-generation--ranking)
+   - [Thought 3 — instant playback is prefetch, not fetch → CDN](#thought-3--instant-playback-is-prefetch-not-fetch--cdn)
+   - [Thought 4 — every interaction is a signal → the event stream](#thought-4--every-interaction-is-a-signal--the-event-stream)
+   - [Thought 5 — the loop has a latency of its own → freshness](#thought-5--the-loop-has-a-latency-of-its-own--freshness)
+   - [Thought 6 — the store is read by exact key → sharding](#thought-6--the-store-is-read-by-exact-key--sharding)
+   - [Thought 7 — a few hot videos, a long cold tail → cache](#thought-7--a-few-hot-videos-a-long-cold-tail--cache)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps to avoid](#rote-traps-to-avoid)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "Before a single box, what *is* this thing? I open the app and a full-screen video plays — one I did not follow, picked *for* me — and the instant I swipe, the next one is already rolling with no spinner; so the feed is **not** a fan-out of who I follow but a **model-ranked 'For You' stream**, where every watch, like, and scroll is a **signal** that feeds straight back into the model, and every video must **start instantly** because its bytes were **prefetched** before I ever asked."

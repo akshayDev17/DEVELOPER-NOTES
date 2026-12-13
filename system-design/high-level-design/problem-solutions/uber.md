@@ -6,6 +6,22 @@
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — "nearest" is a spatial query, not a list scan](#thought-1--nearest-is-a-spatial-query-not-a-list-scan)
+   - [Thought 2 — the location stream is hot, high-frequency, and ephemeral → the geo-index in Redis](#thought-2--the-location-stream-is-hot-high-frequency-and-ephemeral--the-geo-index-in-redis)
+   - [Thought 3 — "every few seconds" is a live two-way stream → WebSocket](#thought-3--every-few-seconds-is-a-live-two-way-stream--websocket)
+   - [Thought 4 — matching is a decision that outlives the request → a worker](#thought-4--matching-is-a-decision-that-outlives-the-request--a-worker)
+   - [Thought 5 — price moves with demand → surge pricing, a swappable policy](#thought-5--price-moves-with-demand--surge-pricing-a-swappable-policy)
+   - [Thought 6 — a trip has a life, not a flag → state machine](#thought-6--a-trip-has-a-life-not-a-flag--state-machine)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps](#rote-traps)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "Before a single box, what *does* a ride-dispatch system do? A rider taps **request**, and moments later a driver is on the way. The rider did not pick that driver — the system did, and it picked the *nearest* one, not just any one. Meanwhile, every driver's phone is pouring its position into the system every few seconds, so "nearest" is a fact that is true for only an instant and must be recomputed against a live, fast-moving field. So the verbs are **request** and **match** — and "match" is the interesting one: it means *"given a point and a moment, return the closest available driver among thousands, now."* That is a **spatial** problem and a **streaming** problem before it is anything else — payment is a detail bolted on at the end."
