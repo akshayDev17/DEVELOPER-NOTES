@@ -6,6 +6,24 @@
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — "distributed" means no instance sees the whole stream → the counter must be shared](#thought-1--distributed-means-no-instance-sees-the-whole-stream--the-counter-must-be-shared)
+   - [Thought 2 — "check the count, then allow" is a race → atomicity](#thought-2--check-the-count-then-allow-is-a-race--atomicity)
+   - [Thought 3 — "too many" is always per someone → the key is the identity](#thought-3--too-many-is-always-per-someone--the-key-is-the-identity)
+   - [Thought 4 — the key space outgrows one store → shard by key](#thought-4--the-key-space-outgrows-one-store--shard-by-key)
+   - [Thought 5 — "the last window" is a counting policy → swappable algorithm](#thought-5--the-last-window-is-a-counting-policy--swappable-algorithm)
+   - [Thought 6 — a counter that never dies counts forever → expiry](#thought-6--a-counter-that-never-dies-counts-forever--expiry)
+   - [Thought 7 — exact or approximate? → accuracy is a memory cost](#thought-7--exact-or-approximate--accuracy-is-a-memory-cost)
+   - [Thought 8 — where it's enforced, and what "reject" costs → the edge and the response](#thought-8--where-its-enforced-and-what-reject-costs--the-edge-and-the-response)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps to avoid](#rote-traps-to-avoid)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "Before a single box, what *is* rate limiting — a request arrives, I count it, and if the caller has made too many in the last window I refuse it — so the verb is **count-and-admit** (*increment a counter, compare it to a limit, allow or reject*); on *one* machine that is a trivial local counter, but the word **distributed** is the whole problem, because a load balancer spreads each caller's traffic across N instances that each see only a slice, so local counters quietly let the caller through N× the global limit — which means the counter must live in **one shared place**, every instance must **atomically** check-and-increment it, and since "too many" is always *per someone*, that shared counter is **keyed per identity** (user or IP)."

@@ -8,6 +8,24 @@ That is the whole brief. No scale, no features, no constraints. Three words. Her
 
 ---
 
+## Contents
+
+1. [The thought stream](#the-thought-stream)
+   - [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+   - [Thought 1 — "resolve" has a hidden side-effect → first clarifying question](#thought-1--resolve-has-a-hidden-side-effect--first-clarifying-question)
+   - [Thought 2 — where does the code come from? → second clarifying question](#thought-2--where-does-the-code-come-from--second-clarifying-question)
+   - [Thought 3 — the link is read forever, written never → scale & lifetime](#thought-3--the-link-is-read-forever-written-never--scale--lifetime)
+   - [Thought 4 — the redirect itself is a wire decision → networking, colliding with two branches](#thought-4--the-redirect-itself-is-a-wire-decision--networking-colliding-with-two-branches)
+   - [Thought 5 — who's allowed to mint? → abuse → resiliency again](#thought-5--whos-allowed-to-mint--abuse--resiliency-again)
+   - [Thought 6 — the mapping's concrete shape → database branch](#thought-6--the-mappings-concrete-shape--database-branch)
+   - [Thought 7 — two things at once → consistency branch](#thought-7--two-things-at-once--consistency-branch)
+2. [The tree](#the-tree)
+3. [Branch → module cross-map](#branch--module-cross-map)
+4. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+5. [Rote traps to avoid (the anti-checklist)](#rote-traps-to-avoid-the-anti-checklist)
+
+---
+
 ## The thought stream
 
 *Written in first person, in the order the thoughts actually arrive — not the order they'll appear in the final answer.*

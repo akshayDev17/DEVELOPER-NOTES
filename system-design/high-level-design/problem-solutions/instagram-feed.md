@@ -8,6 +8,23 @@ That is the whole brief — six words, no scale, no features, no constraints. He
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream](#the-thought-stream)
+   - [Thought 1 — the bytes are a blob, not a record](#thought-1--the-bytes-are-a-blob-not-a-record)
+   - [Thought 2 — the metadata is a record, and the feed traverses it per-user](#thought-2--the-metadata-is-a-record-and-the-feed-traverses-it-per-user)
+   - [Thought 3 — one upload, many sizes](#thought-3--one-upload-many-sizes)
+   - [Thought 4 — the same hot bytes get read by millions](#thought-4--the-same-hot-bytes-get-read-by-millions)
+   - [Thought 5 — "give me my feed" is the hottest read in the system](#thought-5--give-me-my-feed-is-the-hottest-read-in-the-system)
+   - [Thought 6 — when does the feed get assembled? (fan-out)](#thought-6--when-does-the-feed-get-assembled-fan-out)
+   - [Thought 7 — a feed is ranked, not chronological](#thought-7--a-feed-is-ranked-not-chronological)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps to avoid](#rote-traps-to-avoid)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "Before I draw a single box, what *is* this thing? A user points their phone, uploads a photo or a short video, and it appears — resized for every screen, ordered by what people care about — in the feed of everyone who follows them; so the verbs are **upload**, **transform**, and **deliver**, but the load-bearing observation is about the *data*, not the verbs: the **bytes** of the media and the **metadata** about it are two different shapes with two different access patterns — the bytes are huge, immutable, and read whole, while the metadata is small, mutable, and constantly traversed (who posted, who follows whom, how many likes) — and that single asymmetry drives the entire design."

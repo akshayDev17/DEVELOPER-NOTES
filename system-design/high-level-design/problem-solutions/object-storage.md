@@ -6,6 +6,23 @@
 
 ---
 
+## Contents
+
+1. [Seed](#seed)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — "put under a name, get by name" is a flat namespace](#thought-1--put-under-a-name-get-by-name-is-a-flat-namespace)
+   - [Thought 2 — the bytes and the index are different shapes → the two-tier split](#thought-2--the-bytes-and-the-index-are-different-shapes--the-two-tier-split)
+   - [Thought 3 — a 50 GB object is not one PUT → multipart upload](#thought-3--a-50-gb-object-is-not-one-put--multipart-upload)
+   - [Thought 4 — "never lose the bytes" at eleven nines → erasure coding, not three copies](#thought-4--never-lose-the-bytes-at-eleven-nines--erasure-coding-not-three-copies)
+   - [Thought 5 — the client wants the bytes, not my credentials → presigned URLs](#thought-5--the-client-wants-the-bytes-not-my-credentials--presigned-urls)
+   - [Thought 6 — identical bytes get stored again and again → content-addressing](#thought-6--identical-bytes-get-stored-again-and-again--content-addressing)
+   - [Thought 7 — "never change" + "years later" = bit rot → scrub and repair](#thought-7--never-change--years-later--bit-rot--scrub-and-repair)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps](#rote-traps)
+
+---
+
 ## Seed
 
 > "Before a single box, what *is* this thing? I put an object in under a name, and years later I get exactly those bytes back under that same name — so the verbs are **put** and **get**, and the whole product is one promise: **trillions of objects, written once and never changing, that must survive with eleven nines of durability** — which means the bytes cannot live on one disk, so they are shredded into **content-addressed chunks** and **erasure-coded across many disks and nodes**, while a separate **sharded metadata index** remembers, for every key, where its chunks are — the one failure mode being a hot key prefix melting a single shard."

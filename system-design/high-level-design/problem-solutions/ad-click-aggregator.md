@@ -8,6 +8,23 @@ That is the whole brief. No scale, no features, no constraints. Seven words. Her
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — "millions per second" means the write path is the whole problem → the ingest log](#thought-1--millions-per-second-means-the-write-path-is-the-whole-problem--the-ingest-log)
+   - [Thought 2 — "count, near-real-time" means we keep the totals, not the clicks → windowed aggregation](#thought-2--count-near-real-time-means-we-keep-the-totals-not-the-clicks--windowed-aggregation)
+   - [Thought 3 — "group by ad over a window" is a column scan, not a row read → the OLAP store](#thought-3--group-by-ad-over-a-window-is-a-column-scan-not-a-row-read--the-olap-store)
+   - [Thought 4 — "exactly once" is a delivery-semantics problem, not a nicety](#thought-4--exactly-once-is-a-delivery-semantics-problem-not-a-nicety)
+   - [Thought 5 — a duplicate is only recognizable if the event carries an identity → the event ID](#thought-5--a-duplicate-is-only-recognizable-if-the-event-carries-an-identity--the-event-id)
+   - [Thought 6 — "skip it" and "increment it" must commit together → atomic dedup](#thought-6--skip-it-and-increment-it-must-commit-together--atomic-dedup)
+   - [Thought 7 — millions per second means one counter cannot count alone → shard by ad](#thought-7--millions-per-second-means-one-counter-cannot-count-alone--shard-by-ad)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps to avoid (the anti-checklist)](#rote-traps-to-avoid-the-anti-checklist)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "Before a single box, what *is* this thing? An advertiser opens a dashboard and sees 'how many times was my ad clicked in the last minute — the last hour — and how is that trending?' The number is *live*: it moves as people click. So the core object is a **click event** — which ad, which campaign, which region, and *when* — arriving at a firehose rate of **millions per second**, and the product's whole job is to **count** them, grouped by ad and time bucket, almost as fast as they arrive. And buried in the word 'count' is the poison pill: every click must land in the total **exactly once** — even though the network will drop some events, delay others, and hand the aggregator a few duplicates."

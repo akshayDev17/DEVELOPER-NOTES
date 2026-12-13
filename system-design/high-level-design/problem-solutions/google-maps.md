@@ -6,6 +6,24 @@
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — "a route is a path through a graph" → the road network is a graph](#thought-1--a-route-is-a-path-through-a-graph--the-road-network-is-a-graph)
+   - [Thought 2 — the graph is planet-sized → partition it into tiles](#thought-2--the-graph-is-planet-sized--partition-it-into-tiles)
+   - [Thought 3 — you can't run Dijkstra on every request → precompute shortcuts](#thought-3--you-cant-run-dijkstra-on-every-request--precompute-shortcuts)
+   - [Thought 4 — "best route" depends on live traffic → re-weight the edges](#thought-4--best-route-depends-on-live-traffic--re-weight-the-edges)
+   - [Thought 5 — the ETA must track the live weights → recompute it](#thought-5--the-eta-must-track-the-live-weights--recompute-it)
+   - [Thought 6 — turn-by-turn means the server re-reaches out → a persistent channel](#thought-6--turn-by-turn-means-the-server-re-reaches-out--a-persistent-channel)
+   - [Thought 7 — drawing the map is read-heavy and cacheable → serve tiles from a CDN](#thought-7--drawing-the-map-is-read-heavy-and-cacheable--serve-tiles-from-a-cdn)
+   - [Thought 8 — "from where to where" starts as text → geocode it](#thought-8--from-where-to-where-starts-as-text--geocode-it)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps to avoid](#rote-traps-to-avoid)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "Before a single box, what *is* this thing? I type an origin and a destination, and Google Maps hands back a path through streets and an arrival time — so 'route planning' is really **shortest path on a planet-sized road graph, re-ranked by live traffic**: the graph is far too big to run Dijkstra on every request, so it is partitioned into **tiles** and preprocessed with **shortcuts**, while a **live traffic stream** keeps re-weighting the edges and 'shortest' really means 'fastest *right now*'."

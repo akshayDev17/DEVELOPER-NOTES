@@ -8,6 +8,24 @@ That is the whole brief. No scale, no features, no constraints. Nine words. Here
 
 ---
 
+## Contents
+
+1. [The thought stream](#the-thought-stream)
+   - [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+   - [Thought 1 — the blob is huge, the record is tiny → first clarifying question](#thought-1--the-blob-is-huge-the-record-is-tiny--first-clarifying-question)
+   - [Thought 2 — the blob and the record are different shapes → second clarifying question](#thought-2--the-blob-and-the-record-are-different-shapes--second-clarifying-question)
+   - [Thought 3 — "appears everywhere" is a push problem → third clarifying question](#thought-3--appears-everywhere-is-a-push-problem--third-clarifying-question)
+   - [Thought 4 — two edits at once → conflict → the deepest branch](#thought-4--two-edits-at-once--conflict--the-deepest-branch)
+   - [Thought 5 — a save is secretly an append → versioning/history](#thought-5--a-save-is-secretly-an-append--versioninghistory)
+   - [Thought 6 — the same bytes uploaded a thousand times → dedup](#thought-6--the-same-bytes-uploaded-a-thousand-times--dedup)
+   - [Thought 7 — who may see my file → sharing/permissions](#thought-7--who-may-see-my-file--sharingpermissions)
+2. [The tree](#the-tree)
+3. [Branch → module cross-map](#branch--module-cross-map)
+4. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+5. [Rote traps to avoid (the anti-checklist)](#rote-traps-to-avoid-the-anti-checklist)
+
+---
+
 ## The thought stream
 
 *Written in first person, in the order the thoughts actually arrive — not the order they'll appear in the final answer.*

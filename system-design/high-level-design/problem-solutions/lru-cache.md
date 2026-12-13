@@ -8,6 +8,23 @@ That is the whole brief. No capacity, no size, no topology, no concurrency model
 
 ---
 
+## Contents
+
+1. [The thought stream](#the-thought-stream)
+   - [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+   - [Thought 1 — "used" must be tracked on every touch → the O(1) demand → first clarifying question](#thought-1--used-must-be-tracked-on-every-touch--the-o1-demand--first-clarifying-question)
+   - [Thought 2 — the value is a copy → who owns the truth? → second clarifying question](#thought-2--the-value-is-a-copy--who-owns-the-truth--second-clarifying-question)
+   - [Thought 3 — a cache is a place, and places have addresses → third clarifying question](#thought-3--a-cache-is-a-place-and-places-have-addresses--third-clarifying-question)
+   - [Thought 4 — two things at once → the mutable structure → fourth clarifying question](#thought-4--two-things-at-once--the-mutable-structure--fourth-clarifying-question)
+   - [Thought 5 — "full" is not the only way a value goes bad → a second clock → fifth clarifying question](#thought-5--full-is-not-the-only-way-a-value-goes-bad--a-second-clock--fifth-clarifying-question)
+   - [Thought 6 — what breaks under load, and does anyone watch? → resiliency and observability](#thought-6--what-breaks-under-load-and-does-anyone-watch--resiliency-and-observability)
+2. [The tree](#the-tree)
+3. [Branch → module cross-map](#branch--module-cross-map)
+4. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+5. [Rote traps to avoid (the anti-checklist)](#rote-traps-to-avoid-the-anti-checklist)
+
+---
+
 ## The thought stream
 
 *Written in first person, in the order the thoughts actually arrive — not the order they'll appear in the final answer.*

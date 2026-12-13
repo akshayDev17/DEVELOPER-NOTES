@@ -6,6 +6,24 @@
 
 ---
 
+## Contents
+
+1. [Seed](#seed)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — three parties act on one order → the order is money](#thought-1--three-parties-act-on-one-order--the-order-is-money)
+   - [Thought 2 — "find a courier near the restaurant" → spatial matching](#thought-2--find-a-courier-near-the-restaurant--spatial-matching)
+   - [Thought 3 — "the customer watches the dot move" → live location must be pushed](#thought-3--the-customer-watches-the-dot-move--live-location-must-be-pushed)
+   - [Thought 4 — every GPS ping is ephemeral → don't persist it in the order DB](#thought-4--every-gps-ping-is-ephemeral--dont-persist-it-in-the-order-db)
+   - [Thought 5 — "arriving in 25 min" is a prediction that drifts → ETA is computed off the hot path and pushed](#thought-5--arriving-in-25-min-is-a-prediction-that-drifts--eta-is-computed-off-the-hot-path-and-pushed)
+   - [Thought 6 — the order has phases, not a flag → a state machine drives the steps](#thought-6--the-order-has-phases-not-a-flag--a-state-machine-drives-the-steps)
+   - [Thought 7 — a phase can fail after earlier ones committed → compensate, don't abort](#thought-7--a-phase-can-fail-after-earlier-ones-committed--compensate-dont-abort)
+   - [Thought 8 — two taps, two couriers, one order → exactly-once](#thought-8--two-taps-two-couriers-one-order--exactly-once)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps](#rote-traps)
+
+---
+
 ## Seed
 
 > "Before a single box, what *is* this thing? A customer taps 'order' and waits; a restaurant accepts it and cooks; a courier picks it up and carries it to the door — three separate parties, each with its own clock and its own way of failing, coordinated by one order that advances through phases and can break partway (a closed restaurant, a cancelling courier, a refunded customer) — and the whole time the customer watches a live dot, the courier's location, stream toward them."

@@ -6,6 +6,23 @@
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — "search a catalog of millions" is a search, not a scan](#thought-1--search-a-catalog-of-millions-is-a-search-not-a-scan)
+   - [Thought 2 — the catalog changes, so the index must not drift](#thought-2--the-catalog-changes-so-the-index-must-not-drift)
+   - [Thought 3 — inventory is contended at checkout → reserve with a TTL](#thought-3--inventory-is-contended-at-checkout--reserve-with-a-ttl)
+   - [Thought 4 — one hot SKU's stock is a hot key → shard the inventory store](#thought-4--one-hot-skus-stock-is-a-hot-key--shard-the-inventory-store)
+   - [Thought 5 — an order spans services that can partially fail → saga](#thought-5--an-order-spans-services-that-can-partially-fail--saga)
+   - [Thought 6 — a retried or double-clicked checkout must not double-charge → idempotency](#thought-6--a-retried-or-double-clicked-checkout-must-not-double-charge--idempotency)
+   - [Thought 7 — "order placed" fans out to email, shipping, analytics → a message queue](#thought-7--order-placed-fans-out-to-email-shipping-analytics--a-message-queue)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps to avoid](#rote-traps-to-avoid)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "Before a single box, what *does* this platform do? A shopper **searches** a catalog of millions of products — so 'find a product' is not a point lookup but a ranked full-text search over an index — then at **checkout** **reserves** stock that thousands of other shoppers are grabbing at the same instant (so inventory is a contended counter, and a reservation must release itself if the shopper walks away), and finally **places an order** that fans out across payment, inventory and fulfillment services that can each fail partway (so 'place order' is secretly a multi-step transaction) — while that search index must silently keep pace with every catalog change without the two drifting apart."

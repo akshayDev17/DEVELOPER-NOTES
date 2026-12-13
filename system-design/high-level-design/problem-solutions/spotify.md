@@ -6,6 +6,23 @@
 
 ---
 
+## Contents
+
+1. [Seed](#seed)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — "start playing in under 200 ms" means the track cannot arrive whole](#thought-1--start-playing-in-under-200-ms-means-the-track-cannot-arrive-whole)
+   - [Thought 2 — playback must survive a hiccup → read ahead](#thought-2--playback-must-survive-a-hiccup--read-ahead)
+   - [Thought 3 — my library is mine, and it must be the same on every device](#thought-3--my-library-is-mine-and-it-must-be-the-same-on-every-device)
+   - [Thought 4 — "find me this song" is full-text search](#thought-4--find-me-this-song-is-full-text-search)
+   - [Thought 5 — "Made for You" is computed, not stored](#thought-5--made-for-you-is-computed-not-stored)
+   - [Thought 6 — three different data shapes → polyglot persistence](#thought-6--three-different-data-shapes--polyglot-persistence)
+   - [Thought 7 — two devices edit the same library → conflict](#thought-7--two-devices-edit-the-same-library--conflict)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps](#rote-traps)
+
+---
+
 ## Seed
 
 > "Before a single box, what *is* this thing? I search for a song, hit play, and sound comes out in under 200 ms — even though the full track is a few megabytes I have not downloaded. So a track is **much smaller than video but still too big to arrive whole**, and the only way to satisfy 'instant start' is to break it into **small chunks, cache them ahead, and deliver them from the edge**. Meanwhile my library and playlists are **my** state — I add a song on my phone and expect it on my laptop — so per-user state is written and read everywhere and must **sync across devices**, which means it lives in a **separate store** from the immutable audio."

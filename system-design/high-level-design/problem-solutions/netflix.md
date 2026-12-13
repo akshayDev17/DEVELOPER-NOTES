@@ -6,6 +6,24 @@
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — "play" reads a file nobody writes → VOD, not live](#thought-1--play-reads-a-file-nobody-writes--vod-not-live)
+   - [Thought 2 — one file cannot fit every screen → a ladder of renditions](#thought-2--one-file-cannot-fit-every-screen--a-ladder-of-renditions)
+   - [Thought 3 — a movie is a huge blob, not a record → object store](#thought-3--a-movie-is-a-huge-blob-not-a-record--object-store)
+   - [Thought 4 — encoding one film is slow → chunk it and fan out](#thought-4--encoding-one-film-is-slow--chunk-it-and-fan-out)
+   - [Thought 5 — "closest" beats "central" → CDN at the edge](#thought-5--closest-beats-central--cdn-at-the-edge)
+   - [Thought 6 — peak demand would crush the origin → pre-position ahead of time](#thought-6--peak-demand-would-crush-the-origin--pre-position-ahead-of-time)
+   - [Thought 7 — "closest" means inside the viewer's ISP → embed the cache there](#thought-7--closest-means-inside-the-viewers-isp--embed-the-cache-there)
+   - [Thought 8 — the long tail will miss the edge → tier the caches and shield the origin](#thought-8--the-long-tail-will-miss-the-edge--tier-the-caches-and-shield-the-origin)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps to avoid](#rote-traps-to-avoid)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "A subscriber taps play on a movie that already exists as a finished file, and it starts instantly and plays smoothly even on a weak connection — so the challenge is not live broadcast but **video-on-demand at planetary scale**, which collapses to three moves: **encode the file once into many bitrates, place the bytes close to viewers ahead of demand, and serve each viewer from the nearest cache**."

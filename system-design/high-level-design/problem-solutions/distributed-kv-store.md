@@ -8,6 +8,24 @@ That is the whole brief. No scale, no replication factor, no consistency level. 
 
 ---
 
+## Contents
+
+1. [Seed](#seed)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — "distributed" means a key must be found without a directory](#thought-1--distributed-means-a-key-must-be-found-without-a-directory)
+   - [Thought 2 — "available when nodes fail" means no single master](#thought-2--available-when-nodes-fail-means-no-single-master)
+   - [Thought 3 — a key is replicated, so "written" and "read" become set intersections](#thought-3--a-key-is-replicated-so-written-and-read-become-set-intersections)
+   - [Thought 4 — different calls want different guarantees](#thought-4--different-calls-want-different-guarantees)
+   - [Thought 5 — two clients write the same key at once, with no coordinator](#thought-5--two-clients-write-the-same-key-at-once-with-no-coordinator)
+   - [Thought 6 — a replica is down mid-write](#thought-6--a-replica-is-down-mid-write)
+   - [Thought 7 — replicas drift apart, so they must reconcile](#thought-7--replicas-drift-apart-so-they-must-reconcile)
+   - [Thought 8 — the ring's membership keeps changing](#thought-8--the-rings-membership-keeps-changing)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps](#rote-traps)
+
+---
+
 ## Seed
 
 > "Before a single box, what *is* this thing? A key-value store is the simplest database there is — `put(key, value)` and `get(key) → value`. But the word **distributed** is doing all the work. 'Distributed' means no single machine owns the data: there are many nodes, and any one of them can die, be partitioned off, or come back late. So the two hard requirements are hidden inside that one word — the store must **stay available** when a node fails or the network splits, and two clients writing the *same key* at the same instant must be reconciled **without a central coordinator** (because a coordinator is the single point of failure we just promised not to have). The core is the **hash ring** (where a key lives), the **quorum** (when a read or write counts), and **anti-entropy** (how the copies converge) — the Dynamo recipe."

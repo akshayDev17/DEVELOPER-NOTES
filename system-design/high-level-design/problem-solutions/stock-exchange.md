@@ -6,6 +6,23 @@
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — "exchange" means buy meets sell → a matching engine, and the engine is an order book](#thought-1--exchange-means-buy-meets-sell--a-matching-engine-and-the-engine-is-an-order-book)
+   - [Thought 2 — "microsecond" latency → the book lives in RAM, not on disk](#thought-2--microsecond-latency--the-book-lives-in-ram-not-on-disk)
+   - [Thought 3 — everyone must agree on the sequence → one writer stamps the order](#thought-3--everyone-must-agree-on-the-sequence--one-writer-stamps-the-order)
+   - [Thought 4 — "priority" is a rule, not a given → price-time priority matching](#thought-4--priority-is-a-rule-not-a-given--price-time-priority-matching)
+   - [Thought 5 — a microsecond match can't afford the kernel → bypass the network stack](#thought-5--a-microsecond-match-cant-afford-the-kernel--bypass-the-network-stack)
+   - [Thought 6 — the day must replay identically → the events are the truth, the book is derived](#thought-6--the-day-must-replay-identically--the-events-are-the-truth-the-book-is-derived)
+   - [Thought 7 — determinism must survive a crash → durability, batched so it doesn't kill latency](#thought-7--determinism-must-survive-a-crash--durability-batched-so-it-doesnt-kill-latency)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps to avoid](#rote-traps-to-avoid)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "Before a single box, what *is* this thing? A trader submits 'buy', another submits 'sell', and the exchange must **pair** them into a trade in **microseconds** — under a **strict total order** (best price first, earliest first) that is **fully deterministic**, so the whole day can be replayed bit-for-bit. That means the core is a **matching engine** built from an **in-memory order book**, a **single-writer sequencer**, and **event-sourced determinism** — and it is *not* scale: the hard case is one hot instrument, not ten thousand."

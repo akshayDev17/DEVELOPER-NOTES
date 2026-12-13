@@ -8,6 +8,23 @@ That is the whole brief — seven words. The trap is to hear "Docs" and start dr
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — my keystroke reaches the other editor live → the transport is two-way](#thought-1--my-keystroke-reaches-the-other-editor-live--the-transport-is-two-way)
+   - [Thought 2 — many editors mutate the same text at once → the document is a replica, not a lock](#thought-2--many-editors-mutate-the-same-text-at-once--the-document-is-a-replica-not-a-lock)
+   - [Thought 3 — two edits to the same position at once must converge → the core](#thought-3--two-edits-to-the-same-position-at-once-must-converge--the-core)
+   - [Thought 4 — a colored cursor with a name floats beside the text → presence](#thought-4--a-colored-cursor-with-a-name-floats-beside-the-text--presence)
+   - [Thought 5 — I edit on a plane, then reconnect → offline-first merge](#thought-5--i-edit-on-a-plane-then-reconnect--offline-first-merge)
+   - [Thought 6 — a document is not replayed from keystroke zero → snapshotting](#thought-6--a-document-is-not-replayed-from-keystroke-zero--snapshotting)
+   - [Thought 7 — a fresh editor opens the doc and gets the text now → the read path](#thought-7--a-fresh-editor-opens-the-doc-and-gets-the-text-now--the-read-path)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps to avoid (the anti-checklist)](#rote-traps-to-avoid-the-anti-checklist)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "Before a single box, what *is* this thing? I open a document, and two of us type into the **same document** at the **same time**. My keystrokes appear on their screen as I type, theirs appear on mine, and if I shut the laptop on a plane and reopen it later, my offline edits have folded into the exact text they now see. So the verbs are **type** (an edit), **see** (the other editor's edit appearing live), and **converge** (we both end at one identical text). The thing being designed is not 'a document sitting in a database' — it is two people mutating one shared text simultaneously, with **no central lock**, and both copies still agreeing. The core is the concurrency/merge problem, not the storage."

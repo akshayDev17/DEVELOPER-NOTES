@@ -6,6 +6,23 @@
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — "every keystroke is a prefix lookup"](#thought-1--every-keystroke-is-a-prefix-lookup)
+   - [Thought 2 — "under 50ms" means RAM, and RAM means it won't fit on one box](#thought-2--under-50ms-means-ram-and-ram-means-it-wont-fit-on-one-box)
+   - [Thought 3 — "top-K" means the ranking must be precomputed, not computed per query](#thought-3--top-k-means-the-ranking-must-be-precomputed-not-computed-per-query)
+   - [Thought 4 — "top-K" is learned from what people type → a write stream](#thought-4--top-k-is-learned-from-what-people-type--a-write-stream)
+   - [Thought 5 — frequencies update WITHOUT blocking reads → aggregate offline, not inline](#thought-5--frequencies-update-without-blocking-reads--aggregate-offline-not-inline)
+   - [Thought 6 — the rebuild must swap in atomically → read-isolation](#thought-6--the-rebuild-must-swap-in-atomically--read-isolation)
+   - [Thought 7 — a handful of prefixes are absurdly hot → cache them](#thought-7--a-handful-of-prefixes-are-absurdly-hot--cache-them)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps to avoid](#rote-traps-to-avoid)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "Before a single box, what *is* this thing? I type 'hel' and — in the beat before the next letter — the top completions ('hello', 'help', 'hell') are already under the box. So the verb is **complete**: every keystroke turns a **prefix** into its **top-K strings**, and it has to do it in under 50ms or the box feels broken. But 'top-K' is not handed to us — it is *learned* from what people actually type, which makes the ranking a second, moving input that must refresh without ever pausing that instant lookup."

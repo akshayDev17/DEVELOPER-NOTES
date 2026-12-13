@@ -6,6 +6,23 @@
 
 ---
 
+## Contents
+
+1. [Seed — observe, don't abstract](#seed--observe-dont-abstract)
+2. [The thought stream (with tool retrieval)](#the-thought-stream-with-tool-retrieval)
+   - [Thought 1 — "nearby" is a geometric containment, not a key or term lookup](#thought-1--nearby-is-a-geometric-containment-not-a-key-or-term-lookup)
+   - [Thought 2 — reads dwarf writes (the businesses are mostly static)](#thought-2--reads-dwarf-writes-the-businesses-are-mostly-static)
+   - [Thought 3 — "nearby" is rarely bare: it is "nearby AND 'ramen', ranked"](#thought-3--nearby-is-rarely-bare-it-is-nearby-and-ramen-ranked)
+   - [Thought 4 — static business profile + skewed hot spots → cache at the edge](#thought-4--static-business-profile--skewed-hot-spots--cache-at-the-edge)
+   - [Thought 5 — writes are rare but must reach the index → rebuild off the read path](#thought-5--writes-are-rare-but-must-reach-the-index--rebuild-off-the-read-path)
+   - [Thought 6 — the same hot cells are queried over and over → cache the result](#thought-6--the-same-hot-cells-are-queried-over-and-over--cache-the-result)
+   - [Thought 7 — a circle never aligns to a grid cell → approximate at the index, exact at the service](#thought-7--a-circle-never-aligns-to-a-grid-cell--approximate-at-the-index-exact-at-the-service)
+3. [The collapse: tree → diagram](#the-collapse-tree--diagram)
+4. [Tool-composition summary](#tool-composition-summary)
+5. [Rote traps to avoid](#rote-traps-to-avoid)
+
+---
+
 ## Seed — observe, don't abstract
 
 > "Before a single box, what *is* this thing? I open the app at some location, and it hands me every business within a few kilometres — the pizza place two blocks over, the café around the corner — ranked nearest first. So the verb is **nearby**: *give me all businesses within radius R of (lat, lng)*. And notice what that query is over: a set of businesses that is essentially **static** — a shop opens, moves, or edits its hours once in a blue moon, while 'nearby' searches fire continuously, all day, from everywhere. **Read-heavy, write-rare.** So the core of this design is the **spatial index** that answers 'who is near this point' in sub-linear time, and the **read replicas** that let a firehose of those reads scale. The write path is a rounding error — the design must not be built around it."
