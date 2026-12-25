@@ -16,7 +16,7 @@
 
 ---
 
-## B-Tree / B+Tree (page-based, in-place updates)
+<a name="b_tree"></a>## B-Tree / B+Tree (page-based, in-place updates)
 
 **Structure**
 
@@ -46,7 +46,7 @@
 
 **Index types**
 
-- **Clustered index** (InnoDB): table rows *are* the leaf pages of the primary-key B+Tree → PK lookup = 1 tree descent, no extra hop.
+<a name="clustered_index"></a>- **Clustered index** (InnoDB): table rows *are* the leaf pages of the primary-key B+Tree → PK lookup = 1 tree descent, no extra hop.
 - **Secondary index**: leaf pages store (key → PK), so a secondary lookup is 2 descents (secondary → PK → row).
 - **Covering index**: the index itself contains all columns the query needs → reads never touch the table heap at all.
 - Optimized for **fast reads & range queries** (PostgreSQL B-tree, MySQL InnoDB). Read amp ≈ tree height; write amp comes from page splits + WAL writes.
@@ -57,7 +57,7 @@ A B+Tree is like a **phone book with a table of contents**: pages of sorted entr
 
 ---
 
-## LSM-Tree (Log-Structured Merge-Tree)
+<a name="bloom_filter"></a>## LSM-Tree (Log-Structured Merge-Tree)
 
 **Append-only philosophy**
 

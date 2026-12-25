@@ -9,7 +9,7 @@
 ## Why Cache
 
 - **Reads ≫ writes** in most systems (a feed, catalog, or profile is read hundreds of times per write) → caching exploits that skew.
-- **Hot data in fast storage** — in-memory stores (**Redis**, **Memcached**) — sits **in front of slow storage** (**DB**, disk) → **lower latency**, **higher throughput**, **DB offload** (fewer queries ever reach the DB).
+<a name="redis"></a>- **Hot data in fast storage** — in-memory stores (**Redis**, **Memcached**) — sits **in front of slow storage** (**DB**, disk) → **lower latency**, **higher throughput**, **DB offload** (fewer queries ever reach the DB).
 - **Multi-layered caching**: the cache exists at **every layer** — **CDN** (edge) → **L7/reverse-proxy cache** → **app-level cache** (in-process or Redis) → **DB buffer pool** — each layer absorbs its own share of reads, so a miss at one layer may still hit the next.
 
 ### Analogy

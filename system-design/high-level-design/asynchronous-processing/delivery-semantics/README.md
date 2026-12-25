@@ -25,7 +25,7 @@
 
 - Message may be **duplicated but never lost** — the **most common default** in real systems.
 - Achieved by **retries + acks**: producer **retries sends**; broker **redelivers unacked messages** (e.g., **SQS visibility timeout** re-delivers after the consumer fails to delete; **Kafka** consumers **commit the offset AFTER processing**, so a crash before commit → redelivery).
-- The cost: **consumers MUST be idempotent** — a redelivery must be a **no-op**, not a second side effect.
+<a name="deduplication_id"></a>- The cost: **consumers MUST be idempotent** — a redelivery must be a **no-op**, not a second side effect.
 - **Idempotency pattern**: use **unique deduplication IDs** (e.g., `order_id` / `event_id`); the consumer **stores every processed ID** (in a DB, cache, or store) and **skips anything already seen** — turning a duplicate into a no-op instead of a **double charge / double email / double insert**.
 - **Analogies**: **registered mail with a delivery receipt** — the courier keeps retrying until you sign, so you might receive two copies and must recognize the duplicate (and ignore it).
 

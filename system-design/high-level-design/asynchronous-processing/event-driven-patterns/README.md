@@ -14,7 +14,7 @@
 - **Attribution**: Fowler's CQRS bliki + Greg Young.
 - **Analogy**: a library with two entrances — one for **dropping off books** (the write side) and one for **browsing a constantly-updated catalog** of what's available (the read side). The catalog is a denormalized view of the shelves; it never holds the books, but it answers "what can I read?" instantly.
 
-## Event Sourcing
+<a name="snapshot"></a><a name="replay"></a>## Event Sourcing
 
 - **Core idea**: instead of storing the **current state**, store the **immutable, chronological sequence of events** (the deltas) that led to it — `AccountOpened`, `MoneyDeposited`, `MoneyWithdrawn`.
 - **State is derived**: **replay** the events to rebuild the entity's current state (a **projection**).
