@@ -12,7 +12,7 @@
 - **Counter** — a **monotonically increasing total** (only ever goes up; resets on restart): e.g., `http_requests_total`, errors served. A single reading is meaningless — only the **rate between two scrapes** matters (`rate(http_requests_total[5m])`).
 - **Gauge** — the **current value** of something that can go **up and down**: e.g., **queue depth**, in-flight requests, memory usage, temperature.
 - **Histogram** — the **distribution of observations** in **pre-defined buckets** (`le="0.05"`, `le="0.1"`, `le="0.25"`, … `le="+Inf"`): e.g., request latency. Cumulative bucket counts (plus `_sum` / `_count`) let you derive **percentiles** like **p50 / p95 / p99**.
-- **Tools**: **Prometheus** — **pull-based** scraping of each service's `/metrics` endpoint, time-series storage, and the **PromQL** query language; **Grafana** — **dashboards** and alerting on top of Prometheus.
+<a name="observability_stack"></a>- **Tools**: **Prometheus** — **pull-based** scraping of each service's `/metrics` endpoint, time-series storage, and the **PromQL** query language; **Grafana** — **dashboards** and alerting on top of Prometheus.
 - **Key trade-off**: metrics are **aggregated** signals — **great for alerting** ("p99 > 500ms for 5 min", "queue depth > 10"), but **bad for debugging a single request**: they cannot tell you *which* specific request was slow or why.
 - **Analogy** — *a car's dashboard*: the speedometer, fuel gauge, and temperature dial show **aggregated, current state** — you glance at them to know the car is healthy overall, and an alarm (check-engine light) tells you something is wrong. But the dashboard can't tell you which specific pothole you just hit or why this one trip felt slow — that needs a different signal.
 - **Mental model**: metrics answer *"how is the system as a whole behaving?"* — count, level, and distribution.
@@ -22,7 +22,7 @@
 ## Distributed Tracing
 
 - **Distributed tracing** follows **ONE request** across every **service boundary** it crosses, recording one **span** per unit of work done in each service.
-- **Trace ID** — identifies the **whole request**; every span of that request shares the same `traceID`.
+<a name="trace_id"></a>- **Trace ID** — identifies the **whole request**; every span of that request shares the same `traceID`.
 - **Span ID** — identifies **one unit of work in one service** (a single span carries service, operation, start time, duration, tags/attributes).
 - **Parent-child span relationships** — each span records its **`parentSpanID`**, so all spans assemble into a **span tree** (root = the entry span; leaves = leaf calls such as a DB query or cache read).
 - **Propagation**: trace/span IDs travel across RPC boundaries in **headers** (e.g., W3C **`traceparent`**) — the caller injects `traceID + parentSpanID`, the callee reads it, creates its own span, and forwards the same `traceID` downstream.

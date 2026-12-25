@@ -113,7 +113,7 @@ The read was invoked after the write returned, yet it returned `0`. Linearizabil
 
 **Where it shows up.**
 
-* **Single-key compare-and-set.** Cassandra's lightweight transactions use the Paxos protocol, which "implements lightweight transactions that are able to handle concurrent operations using linearizable consistency", described in the same documentation as "sequential consistency with real-time constraints" (`cassandradocs2026guarantees`). That phrase is the linearizable behaviour; it is not Lamport's sequential consistency, which has no real-time clause ([§3](#3-sequential-consistency)).
+<a name="cas"></a>* **Single-key compare-and-set.** Cassandra's lightweight transactions use the Paxos protocol, which "implements lightweight transactions that are able to handle concurrent operations using linearizable consistency", described in the same documentation as "sequential consistency with real-time constraints" (`cassandradocs2026guarantees`). That phrase is the linearizable behaviour; it is not Lamport's sequential consistency, which has no real-time clause ([§3](#3-sequential-consistency)).
 * **A leader per partition.** In DynamoDB each partition's replication group "uses Multi-Paxos ... for leader election and consensus", and "only the leader replica can serve write and strongly consistent read requests" (`elhemali2022dynamodb` §3). Reads are opt-in strongly consistent via a `ConsistentRead` parameter; the default read is eventually consistent (`dynamodbdocs2026readconsistency`). The DynamoDB pages do not use the word linearizable; this module reads strongly consistent reads served by a leader as linearizable (our reading).
 * **ZooKeeper writes.** Writes are linearizable; the paper's term is A-linearizable, and each client's requests execute in FIFO order (`hunt2010zookeeper` §2.3). **Reads are not.** ZooKeeper serves reads locally at each replica, so "a read operation may return a stale value, even though a more recent update to the same znode has been committed" (`hunt2010zookeeper` §4.4). A client that needs the latest value issues a `sync` request before the read (`hunt2010zookeeper` §2.3).
 
@@ -194,7 +194,7 @@ flowchart TD
     Q2 -- no --> C["concurrent: keep both, report a conflict"]
 ```
 
-**Version vectors for replicas.** The same idea applied to *replicas of one object*, rather than to events, comes from Parker et al. (1983), as Mattern describes it (`mattern1989vector` §10): each copy of a file carries a vector whose `i`th entry counts updates made at site `i`; if two vectors are concurrent (`u ∥ v`, `u ≠ v`) "a version conflict is signalled", otherwise the copies "may be reconciled without any further action" and the reconciled vector is `sup(u, v)`. Dynamo does the same and calls it a vector clock.
+<a name="version_token"></a>**Version vectors for replicas.** The same idea applied to *replicas of one object*, rather than to events, comes from Parker et al. (1983), as Mattern describes it (`mattern1989vector` §10): each copy of a file carries a vector whose `i`th entry counts updates made at site `i`; if two vectors are concurrent (`u ∥ v`, `u ≠ v`) "a version conflict is signalled", otherwise the copies "may be reconciled without any further action" and the reconciled vector is `sup(u, v)`. Dynamo does the same and calls it a vector clock.
 
 **Dynamo's use** (`decandia2007dynamo` §4.4):
 
@@ -226,7 +226,7 @@ flowchart TD
 
 **Session guarantees** are the per-client forms of causal consistency; our reading is that Vogels presents them as such, since he calls read-your-writes "a special case of the causal consistency model". Vogels lists them (`vogels2009eventually`):
 
-* **read-your-writes:** after a process updates an item it never sees an older value; "a special case of the causal consistency model"
+<a name="read_your_writes"></a>* **read-your-writes:** after a process updates an item it never sees an older value; "a special case of the causal consistency model"
 * **session consistency:** read-your-writes for as long as the session lasts
 * **monotonic reads:** once a value has been seen, later reads never return an earlier one
 * **monotonic writes:** writes by one process are serialised

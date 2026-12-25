@@ -90,56 +90,56 @@ Across the **32 solved problems**, the tools sort by how often a fork retrieves 
 | Tool | Level | Mentions | What it's always for |
 |---|---|---|---|
 | **L1 — Primitive** | | | |
-| [`TTL` / lease / EXPIRE](../networking-foundations/03-edge-infrastructure/README.md) | L1 | ~18 | every expiring hold, cache entry, lock |
-| [`idempotency key`](../resiliency-reliability-observability/resilience-patterns/README.md) | L1 | ~10 | every retry-safe side-effect |
-| [Version token / sequence](../distributed-systems-theory/02-consistency-models/README.md) | L1 | ~9 | every "my last write" cursor |
-| [`Offset`](../asynchronous-processing/message-brokers/README.md) | L1 | ~4 | every consumer's position in a log |
-| [Routing key / binding](../asynchronous-processing/message-brokers/README.md) | L1 | ~4 | every message's address |
-| [`Deduplication ID`](../asynchronous-processing/delivery-semantics/README.md) | L1 | ~2 | every duplicate detector |
-| [`Fencing token`](../distributed-systems-theory/distributed-transactions-consensus/README.md) | L1 | ~1 | every stale-writer guard |
-| [Trace ID / Span ID](../resiliency-reliability-observability/telemetry-observability/README.md) | L1 | ~1 | every request's identity across services |
+| [`TTL` / lease / EXPIRE](../networking-foundations/03-edge-infrastructure/README.md#3-ttl-the-dial-between-freshness-load-and-agility) | L1 | ~18 | every expiring hold, cache entry, lock |
+| [`idempotency key`](../resiliency-reliability-observability/resilience-patterns/README.md#idempotency_keys) | L1 | ~10 | every retry-safe side-effect |
+| [Version token / sequence](../distributed-systems-theory/02-consistency-models/README.md#version_token) | L1 | ~9 | every "my last write" cursor |
+| [`Offset`](../asynchronous-processing/message-brokers/README.md#offset) | L1 | ~4 | every consumer's position in a log |
+| [Routing key / binding](../asynchronous-processing/message-brokers/README.md#routing_key) | L1 | ~4 | every message's address |
+| [`Deduplication ID`](../asynchronous-processing/delivery-semantics/README.md#deduplication_id) | L1 | ~2 | every duplicate detector |
+| [`Fencing token`](../distributed-systems-theory/distributed-transactions-consensus/README.md#fencing_token) | L1 | ~1 | every stale-writer guard |
+| [Trace ID / Span ID](../resiliency-reliability-observability/telemetry-observability/README.md#trace_id) | L1 | ~1 | every request's identity across services |
 | **L2 — Data structure** | | | |
-| [`Topic` / `Partition` / `Consumer group`](../asynchronous-processing/message-brokers/README.md) | L2 | ~28 | Kafka's internal skeleton |
-| [`Counter` / `Gauge` / `Histogram`](../resiliency-reliability-observability/telemetry-observability/README.md) | L2 | ~12 | every metric's shape |
-| [`Commit log` / `WAL`](../asynchronous-processing/message-brokers/README.md) | L2 | ~11 | every append-only durable record |
-| [`Inverted index` / `Posting list`](../database-architectures-storage-partitioning/database-types/README.md) | L2 | ~8 | every full-text search |
-| [`Hash ring` / `Virtual nodes`](../database-architectures-storage-partitioning/scaling-partitioning/README.md) | L2 | ~6 | every consistent placement |
-| [`Snapshot`](../asynchronous-processing/event-driven-patterns/README.md) | L2 | ~4 | every checkpoint / as-of copy |
-| [`Vector clock` / `Version vector`](../distributed-systems-theory/02-consistency-models/README.md) | L2 | ~2 | every concurrent-write detector |
-| [`Bloom filter`](../database-architectures-storage-partitioning/storage-engines/README.md) | L2 | ~2 | every "definitely not present" check |
+| [`Topic` / `Partition` / `Consumer group`](../asynchronous-processing/message-brokers/README.md#topic_partition) | L2 | ~28 | Kafka's internal skeleton |
+| [`Counter` / `Gauge` / `Histogram`](../resiliency-reliability-observability/telemetry-observability/README.md#metrics) | L2 | ~12 | every metric's shape |
+| [`Commit log` / `WAL`](../asynchronous-processing/message-brokers/README.md#commit_log) | L2 | ~11 | every append-only durable record |
+| [`Inverted index` / `Posting list`](../database-architectures-storage-partitioning/database-types/README.md#inverted_index) | L2 | ~8 | every full-text search |
+| [`Hash ring` / `Virtual nodes`](../database-architectures-storage-partitioning/scaling-partitioning/README.md#the-hash-ring) | L2 | ~6 | every consistent placement |
+| [`Snapshot`](../asynchronous-processing/event-driven-patterns/README.md#snapshot) | L2 | ~4 | every checkpoint / as-of copy |
+| [`Vector clock` / `Version vector`](../distributed-systems-theory/02-consistency-models/README.md#4-happened-before-and-vector-clocks) | L2 | ~2 | every concurrent-write detector |
+| [`Bloom filter`](../database-architectures-storage-partitioning/storage-engines/README.md#bloom_filter) | L2 | ~2 | every "definitely not present" check |
 | **L3 — Protocol & algorithm** | | | |
-| [Compare-and-set (CAS)](../distributed-systems-theory/02-consistency-models/README.md) | L3 | ~18 | every atomic claim (seat, stock, rate) |
-| [`WebSocket` / SSE / long-poll](../networking-foundations/02-communication-paradigms/README.md) | L3 | ~12 | every live / server-push channel |
-| [Replay](../asynchronous-processing/event-driven-patterns/README.md) | L3 | ~12 | every rebuild / re-read of the past |
-| [`gRPC` / `REST` / `Protobuf`](../networking-foundations/02-communication-paradigms/README.md) | L3 | ~11 | every service-to-service contract |
-| [`Consistent hashing`](../database-architectures-storage-partitioning/scaling-partitioning/README.md) | L3 | ~9 | every placement that survives node churn |
-| [`Token bucket` / `Sliding window`](../resiliency-reliability-observability/resilience-patterns/README.md) | L3 | ~5 | every rate-limit algorithm |
-| [`BM25` / PageRank](../database-architectures-storage-partitioning/database-types/README.md) | L3 | ~5 | every relevance / authority ranking |
-| [Anti-entropy / Merkle tree](../database-architectures-storage-partitioning/scaling-partitioning/README.md) | L3 | ~4 | every efficient divergence reconciliation |
+| [Compare-and-set (CAS)](../distributed-systems-theory/02-consistency-models/README.md#cas) | L3 | ~18 | every atomic claim (seat, stock, rate) |
+| [`WebSocket` / SSE / long-poll](../networking-foundations/02-communication-paradigms/README.md#4-websockets) | L3 | ~12 | every live / server-push channel |
+| [Replay](../asynchronous-processing/event-driven-patterns/README.md#replay) | L3 | ~12 | every rebuild / re-read of the past |
+| [`gRPC` / `REST` / `Protobuf`](../networking-foundations/02-communication-paradigms/README.md#3-grpc-and-protocol-buffers) | L3 | ~11 | every service-to-service contract |
+| [`Consistent hashing`](../database-architectures-storage-partitioning/scaling-partitioning/README.md#consistent-hashing) | L3 | ~9 | every placement that survives node churn |
+| [`Token bucket` / `Sliding window`](../resiliency-reliability-observability/resilience-patterns/README.md#token_bucket) | L3 | ~5 | every rate-limit algorithm |
+| [`BM25` / PageRank](../database-architectures-storage-partitioning/database-types/README.md#bm25) | L3 | ~5 | every relevance / authority ranking |
+| [Anti-entropy / Merkle tree](../database-architectures-storage-partitioning/scaling-partitioning/README.md#anti_entropy) | L3 | ~4 | every efficient divergence reconciliation |
 | **L4 — Strategy & pattern** | | | |
-| [Caching (cache-aside)](../scalability-building-blocks/distributed-caching/README.md) | L4 | ~26 | every hot path |
-| [Sharding](../database-architectures-storage-partitioning/scaling-partitioning/README.md) | L4 | ~21 | every scale-out |
-| [Fan-out (on write vs read)](../asynchronous-processing/message-brokers/README.md) | L4 | ~17 | every one-to-many materialization |
-| [Replication](../database-architectures-storage-partitioning/scaling-partitioning/README.md) | L4 | ~13 | every durability / availability |
-| [Delivery semantics (at-least / exactly-once)](../asynchronous-processing/delivery-semantics/README.md) | L4 | ~13 | every message's guarantee |
-| [State machine / lifecycle](../distributed-systems-theory/distributed-transactions-consensus/README.md) | L4 | ~10 | every trip / order / shipment |
-| [Rate limiting](../resiliency-reliability-observability/resilience-patterns/README.md) | L4 | ~9 | every abuse / throttle |
-| [Circuit breaker / retry / backoff](../resiliency-reliability-observability/resilience-patterns/README.md) | L4 | ~9 | every dependency failure |
+| [Caching (cache-aside)](../scalability-building-blocks/distributed-caching/README.md#cache-aside-lazy-loading) | L4 | ~26 | every hot path |
+| [Sharding](../database-architectures-storage-partitioning/scaling-partitioning/README.md#sharding-horizontal-partitioning) | L4 | ~21 | every scale-out |
+| [Fan-out (on write vs read)](../asynchronous-processing/message-brokers/README.md#fan_out) | L4 | ~17 | every one-to-many materialization |
+| [Replication](../database-architectures-storage-partitioning/scaling-partitioning/README.md#replication) | L4 | ~13 | every durability / availability |
+| [Delivery semantics (at-least / exactly-once)](../asynchronous-processing/delivery-semantics/README.md#at-least-once) | L4 | ~13 | every message's guarantee |
+| [State machine / lifecycle](../distributed-systems-theory/distributed-transactions-consensus/README.md#state_machine) | L4 | ~10 | every trip / order / shipment |
+| [Rate limiting](../resiliency-reliability-observability/resilience-patterns/README.md#token_bucket) | L4 | ~9 | every abuse / throttle |
+| [Circuit breaker / retry / backoff](../resiliency-reliability-observability/resilience-patterns/README.md#1-circuit-breaker-closed-open-half-open) | L4 | ~9 | every dependency failure |
 | **L5 — System & service** | | | |
-| [`Redis`](../scalability-building-blocks/distributed-caching/README.md) | L5 | ~22 | the cache / counter / lock store |
-| [Apache `Kafka`](../asynchronous-processing/message-brokers/README.md) | L5 | ~17 | the async backbone |
-| [`CDN`](../networking-foundations/03-edge-infrastructure/README.md) | L5 | ~14 | the edge for bytes |
-| [Elasticsearch (search engine)](../database-architectures-storage-partitioning/database-types/README.md) | L5 | ~8 | the search index |
-| [`Prometheus` / `OpenTelemetry` / `Grafana`](../resiliency-reliability-observability/telemetry-observability/README.md) | L5 | ~6 | the observability stack |
-| [Cassandra / DynamoDB / Spanner / `ZooKeeper`](../database-architectures-storage-partitioning/database-types/README.md) | L5 | ~5 | the distributed stores |
-| [S3 / object store](../database-architectures-storage-partitioning/database-types/README.md) | L5 | ~5 | the blob store |
-| [RabbitMQ / SQS](../asynchronous-processing/message-brokers/README.md) | L5 | ~4 | the task queue |
+| [`Redis`](../scalability-building-blocks/distributed-caching/README.md#redis) | L5 | ~22 | the cache / counter / lock store |
+| [Apache `Kafka`](../asynchronous-processing/message-brokers/README.md#kafka) | L5 | ~17 | the async backbone |
+| [`CDN`](../networking-foundations/03-edge-infrastructure/README.md#6-cdn-caches-at-points-of-presence) | L5 | ~14 | the edge for bytes |
+| [Elasticsearch (search engine)](../database-architectures-storage-partitioning/database-types/README.md#7-search-engines-elasticsearch-opensearch) | L5 | ~8 | the search index |
+| [`Prometheus` / `OpenTelemetry` / `Grafana`](../resiliency-reliability-observability/telemetry-observability/README.md#observability_stack) | L5 | ~6 | the observability stack |
+| [Cassandra / DynamoDB / Spanner / `ZooKeeper`](../database-architectures-storage-partitioning/database-types/README.md#9-choosing-summary) | L5 | ~5 | the distributed stores |
+| [S3 / object store](../database-architectures-storage-partitioning/database-types/README.md#object_store) | L5 | ~5 | the blob store |
+| [RabbitMQ / SQS](../asynchronous-processing/message-brokers/README.md#rabbitmq_sqs) | L5 | ~4 | the task queue |
 | **N — Not a tool** | | | |
-| [CAP / availability-vs-consistency](../distributed-systems-theory/fundamental-theorems/README.md) | N | ~9 | the partition tradeoff you cite |
-| [Exactly-once effect](../asynchronous-processing/delivery-semantics/README.md) | N | ~6 | the guarantee you *achieve*, not apply |
-| [Eventual / causal consistency](../distributed-systems-theory/02-consistency-models/README.md) | N | ~3 | the consistency level you name |
-| [Read-your-writes](../distributed-systems-theory/02-consistency-models/README.md) | N | ~1 | the session guarantee |
-| [Linearizability](../distributed-systems-theory/02-consistency-models/README.md) | N | ~1 | the strongest single-object guarantee |
+| [CAP / availability-vs-consistency](../distributed-systems-theory/fundamental-theorems/README.md#cap-theorem) | N | ~9 | the partition tradeoff you cite |
+| [Exactly-once effect](../asynchronous-processing/delivery-semantics/README.md#exactly-once) | N | ~6 | the guarantee you *achieve*, not apply |
+| [Eventual / causal consistency](../distributed-systems-theory/02-consistency-models/README.md#6-eventual-consistency) | N | ~3 | the consistency level you name |
+| [Read-your-writes](../distributed-systems-theory/02-consistency-models/README.md#read_your_writes) | N | ~1 | the session guarantee |
+| [Linearizability](../distributed-systems-theory/02-consistency-models/README.md#2-linearizability) | N | ~1 | the strongest single-object guarantee |
 
 > **The skeleton of an HLD answer**: a **cache** for the hot path, a **shard key** for scale, a **queue** for the async part, a **CDN** for the bytes, an **idempotency key** for any retryable side-effect, and a **rate limiter** at every boundary. Six tools do most of the work; the rest are situational.
 
@@ -170,39 +170,44 @@ The **full catalog** of every tool in the coursework — not just the ones these
 
 ---
 
-## Index of solved problems
+## Index of solved problems — learn in this order
+
+> **Like LeetCode:** don't pick at random. Start **Easy** (the building blocks), then **Medium** (one whole system), then **Hard** (correctness under concurrency + many-way coordination). Each tier reuses the tools of the one before: the Easy set teaches snowflake IDs, the hash ring, TTL, rate limiting and the prefix index; Medium composes those into fan-out, sharding, replication and CDNs; Hard adds sagas, exactly-once, OT/CRDT and deterministic ordering on top.
 
 | # | Problem | File | Seed observation (first thought) |
 |---|---------|------|----------------------------------|
-| 10 | Google Drive / Dropbox | [`google-drive.md`](google-drive.md) | "Not storage — replication: a blob + its record, kept identical everywhere." |
-| 14 | URL Shortener | [`url-shortener.md`](url-shortener.md) | "It's a mapping with two verbs: create and resolve." |
-| 16 | Messaging App (WhatsApp-style) | [`messaging-app.md`](messaging-app.md) | "Send + receive, where receive means the server pushes; address = phone number." |
+| **🟢 Easy — the building blocks** | | | |
+| 29 | Unique ID Generator | [`unique-id-generator.md`](unique-id-generator.md) | "Uniqueness + sortability without a coordinator: time + machine + sequence." |
+| 30 | Consistent Hashing | [`consistent-hashing.md`](consistent-hashing.md) | "Add/remove a node and only ~K/N keys remap, never all." |
 | — | LRU Cache | [`lru-cache.md`](lru-cache.md) | "A faster memory in front of a slower store; two verbs + which item dies when full." |
+| 28 | Distributed Rate Limiter | [`distributed-rate-limiter.md`](distributed-rate-limiter.md) | "A shared atomic counter across N instances, keyed per user/IP." |
+| 14 | URL Shortener | [`url-shortener.md`](url-shortener.md) | "It's a mapping with two verbs: create and resolve." |
+| 12 | Typeahead / Autocomplete | [`typeahead.md`](typeahead.md) | "Every keystroke is a <50ms prefix lookup; frequencies rebuild offline." |
+| **🟡 Medium — one whole system** | | | |
+| 19 | Notification Service | [`notification-service.md`](notification-service.md) | "One event fans out to channels; never twice (idempotency), never lost (retry + DLQ)." |
+| 5 | Ad Click Aggregator | [`ad-click-aggregator.md`](ad-click-aggregator.md) | "Count a firehose of clicks, grouped by ad and time, exactly once despite drops/dupes." |
+| 13 | Distributed KV Store | [`distributed-kv-store.md`](distributed-kv-store.md) | "Hash ring + quorum + anti-entropy: the Dynamo recipe." |
+| 15 | Object Storage (S3-like) | [`object-storage.md`](object-storage.md) | "Content-addressed chunks + erasure coding + a sharded metadata index." |
+| 11 | Web Crawler / Search Engine | [`web-crawler.md`](web-crawler.md) | "Fetch the whole web politely, dedup, and build an inverted index." |
+| 21 | Proximity / Yelp | [`proximity-service.md`](proximity-service.md) | "Businesses within radius R of a point — a read-heavy spatial containment lookup." |
+| 10 | Google Drive / Dropbox | [`google-drive.md`](google-drive.md) | "Not storage — replication: a blob + its record, kept identical everywhere." |
+| 31 | Distributed Logging / Observability | [`distributed-logging.md`](distributed-logging.md) | "Ingest a high-cardinality firehose, correlate traces, bound storage." |
+| 18 | Distributed Message Queue | [`distributed-message-queue.md`](distributed-message-queue.md) | "A durable append-only partitioned log; every consumer walks it with its own cursor." |
+| 16 | Messaging App (WhatsApp-style) | [`messaging-app.md`](messaging-app.md) | "Send + receive, where receive means the server pushes; address = phone number." |
 | 1 | Twitter / X News Feed | [`twitter-news-feed.md`](twitter-news-feed.md) | "One post fans out to N followers; the design hangs on when those N copies get materialized." |
 | 2 | Instagram / Pinterest Feed | [`instagram-feed.md`](instagram-feed.md) | "Bytes (huge, immutable) vs metadata (small, mutable) — two shapes, two access patterns." |
 | 3 | Facebook News Feed & Graph | [`facebook-news-feed.md`](facebook-news-feed.md) | "Ranked posts over a social graph; the core is graph + ranking, fan-out downstream." |
 | 4 | TikTok Recommendation Stream | [`tiktok-feed.md`](tiktok-feed.md) | "A model-ranked 'For You' stream; every watch/like feeds back, videos prefetch instantly." |
-| 5 | Ad Click Aggregator | [`ad-click-aggregator.md`](ad-click-aggregator.md) | "Count a firehose of clicks, grouped by ad and time, exactly once despite drops/dupes." |
+| 9 | Spotify / Audio Streaming | [`spotify.md`](spotify.md) | "Small chunks cached ahead from the edge; per-user library in a separate store." |
 | 6 | YouTube / Video Sharing | [`youtube.md`](youtube.md) | "Upload → transcode → CDN; metadata separate from bytes." |
 | 7 | Netflix Video Delivery | [`netflix.md`](netflix.md) | "Encode once into many bitrates, place at the edge ahead of demand." |
 | 8 | Live Streaming (Twitch) | [`live-streaming.md`](live-streaming.md) | "Sub-second ingest → transcode → segment → fan-out + chat side-channel." |
-| 9 | Spotify / Audio Streaming | [`spotify.md`](spotify.md) | "Small chunks cached ahead from the edge; per-user library in a separate store." |
-| 11 | Web Crawler / Search Engine | [`web-crawler.md`](web-crawler.md) | "Fetch the whole web politely, dedup, and build an inverted index." |
-| 12 | Typeahead / Autocomplete | [`typeahead.md`](typeahead.md) | "Every keystroke is a <50ms prefix lookup; frequencies rebuild offline." |
-| 13 | Distributed KV Store | [`distributed-kv-store.md`](distributed-kv-store.md) | "Hash ring + quorum + anti-entropy: the Dynamo recipe." |
-| 15 | Object Storage (S3-like) | [`object-storage.md`](object-storage.md) | "Content-addressed chunks + erasure coding + a sharded metadata index." |
-| 17 | Google Docs | [`google-docs.md`](google-docs.md) | "Two people edit one text, no lock; both copies converge (OT vs CRDT)." |
-| 18 | Distributed Message Queue | [`distributed-message-queue.md`](distributed-message-queue.md) | "A durable append-only partitioned log; every consumer walks it with its own cursor." |
-| 19 | Notification Service | [`notification-service.md`](notification-service.md) | "One event fans out to channels; never twice (idempotency), never lost (retry + DLQ)." |
-| 20 | Uber / Ride Dispatch | [`uber.md`](uber.md) | "Find the nearest available driver in real time; the core is the spatial index + match." |
-| 21 | Proximity / Yelp | [`proximity-service.md`](proximity-service.md) | "Businesses within radius R of a point — a read-heavy spatial containment lookup." |
-| 22 | Food Delivery | [`food-delivery.md`](food-delivery.md) | "Three parties, one order that advances through fallible phases (a saga)." |
 | 23 | Google Maps | [`google-maps.md`](google-maps.md) | "Shortest path on a planet-sized graph, re-ranked by live traffic." |
+| **🔴 Hard — correctness under concurrency + many-way coordination** | | | |
+| 20 | Uber / Ride Dispatch | [`uber.md`](uber.md) | "Find the nearest available driver in real time; the core is the spatial index + match." |
+| 22 | Food Delivery | [`food-delivery.md`](food-delivery.md) | "Three parties, one order that advances through fallible phases (a saga)." |
+| 17 | Google Docs | [`google-docs.md`](google-docs.md) | "Two people edit one text, no lock; both copies converge (OT vs CRDT)." |
 | 24 | Ticketmaster / Flash Sale | [`ticketmaster.md`](ticketmaster.md) | "100k people race for one seat; the unbreakable rule is zero double-booking." |
 | 25 | Payment Gateway | [`payment-gateway.md`](payment-gateway.md) | "Exactly-once money movement via idempotency + a double-entry ledger + reconciliation." |
 | 26 | E-Commerce Platform | [`ecommerce-platform.md`](ecommerce-platform.md) | "Search the catalog, reserve stock with TTL, place a saga order, CDC the index." |
 | 27 | Stock Exchange | [`stock-exchange.md`](stock-exchange.md) | "Microsecond matching under a strict, deterministic total order; event-sourced." |
-| 28 | Distributed Rate Limiter | [`distributed-rate-limiter.md`](distributed-rate-limiter.md) | "A shared atomic counter across N instances, keyed per user/IP." |
-| 29 | Unique ID Generator | [`unique-id-generator.md`](unique-id-generator.md) | "Uniqueness + sortability without a coordinator: time + machine + sequence." |
-| 30 | Consistent Hashing | [`consistent-hashing.md`](consistent-hashing.md) | "Add/remove a node and only ~K/N keys remap, never all." |
-| 31 | Distributed Logging / Observability | [`distributed-logging.md`](distributed-logging.md) | "Ingest a high-cardinality firehose, correlate traces, bound storage." |

@@ -21,7 +21,7 @@
 
 ---
 
-## 2. Rate Limiting & Throttling
+<a name="token_bucket"></a>## 2. Rate Limiting & Throttling
 
 - **Purpose**: protect a service from **overuse** — a buggy client, an abusive user, or a viral spike must not exhaust the service's capacity.
 - **Token Bucket** — a bucket of capacity `B` is refilled at `r` tokens/sec; each request **consumes 1 token**; `B` bounds the **burst** size and steady state is capped at `r`/sec. Allows bursts up to `B` then enforces the rate — simple, memory O(1) per key, the most common choice (API gateways, Stripe).
@@ -40,7 +40,7 @@
 - **Exponential backoff** — the delay between retries grows **exponentially**: `delay = base * 2^attempt` (e.g., 1s, 2s, 4s, 8s…), so retries space out over time instead of hammering immediately.
 - **Random jitter** — **randomize** each delay (e.g., full jitter: uniform in `[0, delay]`) so clients do not retry in lockstep.
 - **Thundering herd** — *without* jitter, `N` clients that observe the same failure compute the **same delays** and retry **at the same instant**, re-creating the exact burst that broke the service in the first place. Jitter spreads the herd so each retry arrives alone.
-- **Idempotency keys** — make retries **safe**: a unique key per logical operation lets the server deduplicate (a replayed request that already succeeded returns the stored result instead of applying the side effect twice) — essential for payments/orders, where a retried request must not double-charge.
+- <a name="idempotency_keys"></a>**Idempotency keys** — make retries **safe**: a unique key per logical operation lets the server deduplicate (a replayed request that already succeeded returns the stored result instead of applying the side effect twice) — essential for payments/orders, where a retried request must not double-charge.
 - **Bound your retries**: always cap the number of attempts and pair retries with a **circuit breaker** upstream, so retrying clients don't hammer a dependency that is actually down.
 
 ### Analogy

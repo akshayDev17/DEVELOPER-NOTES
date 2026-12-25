@@ -60,7 +60,7 @@
 ## 3. Key-Value (Redis, Memcached, DynamoDB)
 
 - **O(1) point lookups**: a hash table answers `GET`/`SET` by key in constant time regardless of store size — the defining superpower. No indexes to tune, no query planner.
-- **Schema-less values**: the value is an opaque blob (string, JSON, binary) — the *application* interprets it; the store never does.
+<a name="object_store"></a>- **Schema-less values**: the value is an opaque blob (string, JSON, binary) — the *application* interprets it; the store never does.
 - **No JOINs, no range by default**: you can only fetch by exact key; **DynamoDB adds sort keys** (range within a partition) and secondary indexes (GSI/LSI), which is why it is "KV+" — but the primary model is still one-key-at-a-time.
 - **In-memory (Redis, Memcached) vs disk-backed (DynamoDB)**: Redis/Memcached are in-RAM → sub-millisecond but capacity-limited and volatile (Redis persists via RDB/AOF); DynamoDB is disk-backed with SSDs → slower single-digit-ms but effectively unbounded and durable.
 - **Rich data structures in Redis**: strings, hashes, lists, sets, **sorted sets** (leaderboards), bitmaps, streams — `INCR` gives atomic counters, `EXPIRE` gives TTLs (session semantics for free).
@@ -166,7 +166,7 @@
 
 ---
 
-## 7. Search Engines (Elasticsearch, OpenSearch)
+<a name="inverted_index"></a><a name="bm25"></a>## 7. Search Engines (Elasticsearch, OpenSearch)
 
 - **Inverted index**: the core structure maps every **term → posting list** (docIDs + positions). Query = hash the term, jump to its posting list, intersect/rank only the matching docs → **sub-linear**: cost scales with the *matches*, not the *corpus* (see the `inverted-index` demo):
   ```text

@@ -14,10 +14,10 @@
 - **Resilience to consumer downtime**: the broker holds messages until the consumer is back, so the system keeps accepting work while one component is down.
 - **One-liner**: the broker is the *shock absorber* between a firehose producer and a fragile consumer.
 
-## 2. RabbitMQ (AMQP) — "Smart Broker, Dumb Consumer"
+<a name="rabbitmq_sqs"></a>## 2. RabbitMQ (AMQP) — "Smart Broker, Dumb Consumer"
 
 - **The broker does the routing**; consumers are passive — they just sit on a queue and receive what the broker delivers.
-- **Exchanges + routing keys + bindings**: a producer publishes to an **exchange** with a **routing key**; the exchange type decides the match:
+<a name="routing_key"></a>- **Exchanges + routing keys + bindings**: a producer publishes to an **exchange** with a **routing key**; the exchange type decides the match:
   - **`direct`** — exact routing-key match → one queue (task dispatch).
   - **`fanout`** — broadcast to *all* bound queues (pub/sub).
   - **`topic`** — wildcard pattern on the routing key (`orders.*`, `*.eu`).
@@ -33,12 +33,12 @@
 
 - *A postal service that sorts mail by address*: you drop a letter at the post office (**exchange**), it's sorted by address (**routing key + bindings**) into exactly one recipient's mailbox (**queue**). The recipient must **sign for it** (**ack**) — if they don't, the postman **redelivers** it later. Delivered letters are gone: you can't ask the post office to re-read last week's mail.
 
-## 3. Apache Kafka — "Dumb Broker, Smart Consumer"
+<a name="kafka"></a>## 3. Apache Kafka — "Dumb Broker, Smart Consumer"
 
-- **The broker is an append-only distributed commit log**: an **ordered, immutable** sequence of records — nothing is deleted on consumption.
-- **Topics → partitions**: a **topic** splits into **partitions** for **parallelism**; each partition is an ordered log, so messages *within* a partition are strictly ordered, while order across partitions is only **loose** (keyed messages hash to the same partition → per-key order).
-- **Consumer groups**: each partition is consumed by **exactly one** consumer in the group → a group scales **up to the number of partitions** (extra consumers sit idle); multiple *independent* groups each read the **full stream** (queue + pub/sub semantics in one).
-- **Consumers track their own offsets**: the consumer stores where it left off → **message replayability** — it can re-read from **any offset**, because the log is retained by time/size, *not* deleted on consumption.
+<a name="commit_log"></a>- **The broker is an append-only distributed commit log**: an **ordered, immutable** sequence of records — nothing is deleted on consumption.
+<a name="topic_partition"></a>- **Topics → partitions**: a **topic** splits into **partitions** for **parallelism**; each partition is an ordered log, so messages *within* a partition are strictly ordered, while order across partitions is only **loose** (keyed messages hash to the same partition → per-key order).
+<a name="consumer_group"></a><a name="fan_out"></a>- **Consumer groups**: each partition is consumed by **exactly one** consumer in the group → a group scales **up to the number of partitions** (extra consumers sit idle); multiple *independent* groups each read the **full stream** (queue + pub/sub semantics in one).
+<a name="offset"></a>- **Consumers track their own offsets**: the consumer stores where it left off → **message replayability** — it can re-read from **any offset**, because the log is retained by time/size, *not* deleted on consumption.
 - **Zero-copy OS transfers**: Kafka serves data straight from the **page cache** via `sendfile()` — no userspace copies — a key reason for its **high throughput** (hundreds of thousands of msg/s per broker).
 - **Good for**: **stream processing, event buses, audit logs, data pipelines** — anything needing history, replay, or multiple independent consumers.
 - **One-liner**: a durable, replayable history of everything that happened — *not* a per-message work queue.
