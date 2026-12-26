@@ -1,10 +1,7 @@
 # M3 · How Do You Write a Value Inside the Payload?
 
 > **Module question:** How are integers, bit-packed flags, strings, and field tables encoded into raw bytes?
-> **Cross-cutting threads:** Failure modes · Tradeoff ledger · AMQP 0-9-1 Spec at a glance
-> **Domain spine:** E-commerce checkout publisher (`OrderSvc`) $
-ightarrow$ AMQP Broker $
-ightarrow$ Subscriber worker pools (Email, Inventory, Fraud).
+> **Domain spine:** E-commerce checkout publisher (`OrderSvc`) $\rightarrow$ AMQP Broker $\rightarrow$ Subscriber worker pools (Email, Inventory, Fraud).
 
 ---
 ## Table of contents
@@ -26,7 +23,7 @@ The first question in actually building this:
 
 > *"Two peers — maybe on different machines, maybe written in different languages — need to write and read the exact same value from the same bytes. How does the sender write a string, a number, a flag, such that the receiver gets back exactly what was sent?"*
 >
-> - **the two peers here are genuinely independent:** one is the Publisher's machine (e.g. the payment company's server, running your AMQP client SDK), the other is your Broker's machine — not the same box, not under the same control
+> - **the two peers here are genuinely independent:** one is the Publisher's machine (e.g. the checkout service `OrderSvc`'s server, running your AMQP client SDK), the other is your Broker's machine — not the same box, not under the same control
 > - **different hardware is possible:** the Publisher's server and the Broker's server could sit on different CPU architectures, each with its own native way of storing multi-byte numbers in memory
 > - **different languages are possible:** the Publisher's SDK might be written in Python, your Broker might be written in Erlang, Go, or C — each with its own native integer representation
 > - neither side controls the other's hardware or language choice — which is exactly why the wire encoding has to be a single, fixed, shared convention, not "whatever this language's native integer happens to look like in memory"
@@ -39,12 +36,12 @@ The immediate instinct: just write the number's bytes directly onto the wire. A 
   - **Example — the ambiguity:** the number 300 in binary is `00000001 00101100` (2 bytes: `01 2C`)
     - if the sender's machine writes the most-significant byte first: `01 2C`
     - if the sender's machine writes the least-significant byte first: `2C 01`
-    - the receiver has no way to tell which convention was used just by looking at the bytes — `01 2C` read the "wrong" way comes out as `11276`, not `300`
+    - the receiver has no way to tell which convention was used just by looking at the bytes — `01 2C` read the "wrong" way comes out as `11265` (`0x2C01` = 44 × 256 + 1), not `300`
   - **why this actually happens:** different CPU architectures store multi-byte values in memory in different orders (x86 is little-endian; many network and embedded chips are big-endian) — if each side just dumps its own native memory layout onto the wire, the two sides disagree
   - **the fix: pick one fixed order for the wire, independent of either side's native order** — **big-endian** ("network byte order"): most significant byte first, always, no matter what either machine's CPU prefers internally
     - "network byte order" is itself a long-standing convention (used throughout TCP/IP, hence the name) — AMQP adopts the same convention so it composes cleanly with the rest of the network stack
     - a machine whose native order differs must explicitly convert before writing and after reading — a cheap, bounded, one-time conversion, instead of letting hardware-dependent ambiguity bleed into the protocol
-- **Q2: a number also needs a fixed number of bytes to represent its own length**: otherwise the receiver won't know how many bytes to read before it can start interpreting them — exactly the same width problem already solved for the frame's length field in §1.1
+- **Q2: a number also needs a fixed number of bytes to represent its own length**: otherwise the receiver won't know how many bytes to read before it can start interpreting them — exactly the same width problem already solved for the frame's length field in [M2 §1](../m2-framing/README.md#1-the-immediate-instinct--put-a-length-at-the-front)
   - the receiver has to already know, ahead of time, which width a given field uses — the method definition fixes this per field, so there is no separate "how many bytes" prefix the way there was for the frame length
   - a handful of fixed widths cover every whole number the protocol needs:
     - **octet** — 1 byte, unsigned 8-bit (0 to 255)
@@ -101,7 +98,7 @@ The immediate instinct: a flag needs only 1 bit, and a single octet has 8 of the
   d = internal
   e = nowait
   ```
-  - if a Publisher declares a queue with `durable=true` and every other flag `false`: `durable` is the 2nd flag declared, so it occupies bit 1 → octet = `00000010` = `0x02`
+  - if a Publisher declares the exchange with `durable=true` and every other flag `false`: `durable` is the 2nd flag declared, so it occupies bit 1 → octet = `00000010` = `0x02`
   - if `durable=true` AND `nowait=true`: bit 1 set (durable) and bit 4 set (nowait) → octet = `00010010` = `0x12`
   - the receiver unpacks the same octet by checking the same bit positions in the same order — no ambiguity, because the order was fixed by the method's own definition, not inferred at runtime
 
@@ -127,7 +124,7 @@ Five flags fit in one octet with 3 bits spare. But a method could just as easily
   - octet 2 carries flags `i`–`j` (2 flags, bits 0–1), with bits 2–7 padded `0`
   - receiver reads octet 1, unpacks 8 flags, reads octet 2, unpacks the remaining 2 — same LSB-first rule applied twice
 
-**Problem B — a non-bit field interrupts the flag run.** Say a hypothetical method `queue.configure` has arguments, in this exact order: `durable` (bit), `auto_delete` (bit), `queue_name` (shortstr), `exclusive` (bit). A Publisher calls it with `durable=true`, `auto_delete=false`, `queue_name="orders"`, `exclusive=true`.
+**Problem B — a non-bit field interrupts the flag run.** Say a hypothetical method `queue.configure` has arguments, in this exact order: `durable` (bit), `auto_delete` (bit), `queue_name` (shortstr), `exclusive` (bit). A Publisher calls it with `durable=true`, `auto_delete=false`, `queue_name="email_tasks"`, `exclusive=true`.
 
 - the instinct that *doesn't* work: wait and see if more bits show up before deciding how to pack — but the frame has to be read strictly in order, field by field; nothing can "hold open" a partially-filled octet across an arbitrary gap while something else (the string) gets written in between
 - **the fix — the flush rule:** the moment a non-bit field appears, whatever bits have accumulated so far are immediately written out as one complete octet, padding the unused high bits with `0` — even if fewer than 8 bits were ever set
@@ -141,13 +138,13 @@ Five flags fit in one octet with 3 bits spare. But a method could just as easily
                            auto_delete=0 (bit 1)
   ```
   = `0x01` — only 2 of 8 bits are meaningful, the rest are padding, but the octet is still emitted whole, right now
-- **Step 2 — `queue_name = "orders"` is encoded as a `shortstr` (1-byte length, then the UTF-8 bytes):**
+- **Step 2 — `queue_name = "email_tasks"` is encoded as a `shortstr` (1-byte length, then the UTF-8 bytes):**
   ```
-  06 6F 72 64 65 72 73
-  └┘ └──────orders──────┘
+  0B 65 6D 61 69 6C 5F 74 61 73 6B 73
+  └┘ └──────────email_tasks──────────┘
   length
   ```
-  = `06 6F 72 64 65 72 73` (length `6`, then `o r d e r s`)
+  = `0B 65 6D 61 69 6C 5F 74 61 73 6B 73` (length `11` = `0x0B`, then `e m a i l _ t a s k s`)
 - **Step 3 — `exclusive` arrives after the string. It cannot rejoin Step 1's octet — that one is already flushed and gone. It starts a fresh octet:**
   ```
   octet:        bit 7 6 5 4 3 2 1 0
@@ -158,9 +155,9 @@ Five flags fit in one octet with 3 bits spare. But a method could just as easily
   = `0x01`
 - **the full byte sequence for these four arguments, in order:**
   ```
-  01 06 6F 72 64 65 72 73 01
-  └┘ └──────shortstr────┘ └┘
-  (1)                     (2)
+  01 0B 65 6D 61 69 6C 5F 74 61 73 6B 73 01
+  └┘ └──────────────shortstr──────────────┘ └┘
+  (1)                                       (2)
   (1) durable+auto_delete octet    (2) exclusive octet
   ```
 - the receiver applies the identical logic in reverse: read a bit-typed field → accumulate; the moment the next field in the method's own definition is non-bit → flush and read it as a whole octet; resume accumulating fresh if bit fields appear again later — nothing is ambiguous, because both sides already agree, from the method's fixed argument list, exactly which fields are bits and which aren't, and in what order
@@ -180,13 +177,13 @@ Five flags fit in one octet with 3 bits spare. But a method could just as easily
 - **A clarifying note: the frame has zero knowledge of the payload's internal structure, especially its datatypes.** 
   - Its job ended the moment it said "here are N bytes, type = method, channel = X, frame-end verified" — it never looks inside those N bytes. 
   - Argument count, argument order, argument type — none of that is frame-level information.
-- **So how does the receiver correctly read `06 6F 72...` as a shortstr, and `03 E8` as a short, with no tags anywhere in the bytes themselves?** 
+- **So how does the receiver correctly read `0B 65 6D...` as a shortstr, and `03 E8` as a short, with no tags anywhere in the bytes themselves?** 
   - Both sides already share a hardcoded schema per method — baked into the client/server library from the spec, not derived from the bytes at decode time. 
   - The schema says *"this method's 3rd argument is always a shortstr"* — the receiver applies that because it already knows which method this is, not because the bytes "look like" anything.
 - **This is a strict separation of concerns:** 
-  - framing (§1) is a transport-layer job — boundary, coarse kind, channel, integrity — generic and reusable, knowing nothing about content; 
+  - framing ([M2](../m2-framing/README.md)) is a transport-layer job — boundary, coarse kind, channel, integrity — generic and reusable, knowing nothing about content; 
   - argument encoding (this section onward) is an application-layer job — schema-driven, specific to each method, living entirely in code both sides already agree on ahead of time.
-- **But this creates a dependency:** decoding a method's arguments correctly requires knowing *which* method this is *first* — which is exactly the problem §3 solves next.
+- **But this creates a dependency:** decoding a method's arguments correctly requires knowing *which* method this is *first* — which is exactly the problem [M4](../m4-methods/README.md) solves next.
 
 Numbers are solved, flags are solved. But a queue name, a routing key, an exchange name — these are text, and nobody fixed their length in advance the way an integer's width is fixed.
 
@@ -194,17 +191,17 @@ Numbers are solved, flags are solved. But a queue name, a routing key, an exchan
 
 ## 4. Variable-length text — shortstr and longstr
 
-We already solved this exact kind of problem once — in §1.1, a frame's payload boundary was solved with a length prefix. The same idea, reapplied one level down: put a length in front of the characters.
+We already solved this exact kind of problem once — in [M2 §1](../m2-framing/README.md#1-the-immediate-instinct--put-a-length-at-the-front), a frame's payload boundary was solved with a length prefix. The same idea, reapplied one level down: put a length in front of the characters.
 
 - **the immediate instinct: `[length][UTF-8 bytes]`**
 - **but how wide should the length prefix itself be?**
   - most strings AMQP actually needs are short, human-chosen names: a queue name, an exchange name, a routing key, a consumer tag — none of these realistically need more than a couple dozen characters
-  - spending 4 bytes (like the frame's own length field) just to say "6" (for `"orders"`) is wasteful when 1 byte already covers 0–255 characters — more than enough for any reasonable name
+  - spending 4 bytes (like the frame's own length field) just to say "11" (for `"email_tasks"`) is wasteful when 1 byte already covers 0–255 characters — more than enough for any reasonable name
 - **the fix: a 1-byte length prefix for ordinary names — called `shortstr`:** `[1-byte length, 0–255][that many UTF-8 bytes]`
-  - **Example — `"orders"` as a shortstr:**
+  - **Example — `"email_tasks"` as a shortstr:**
     ```
-    06 6F 72 64 65 72 73
-    └┘ └──────orders──────┘
+    0B 65 6D 61 69 6C 5F 74 61 73 6B 73
+    └┘ └──────────email_tasks──────────┘
     length
     ```
 - **but a 1-byte length caps out at 255 bytes — too small for everything else the protocol needs to carry:** a list of supported SASL mechanisms, an authentication response payload, or (later) a message body running into megabytes
@@ -223,7 +220,7 @@ We already solved this exact kind of problem once — in §1.1, a frame's payloa
     (400 bytes)   s  k  _  l  i  v  e  _  #  9  9  !  ~  *
     ```
     - `shortstr`'s 1-byte length prefix maxes out at 255; `longstr` handles the 400 bytes cleanly because its 4-byte length prefix allows up to 4 GB
-  - unlike `shortstr`, a `longstr` can hold **any bytes**, not only UTF-8 text — it is also the type later used for raw binary values inside a field table
+  - unlike `shortstr`, a `longstr` can hold **any bytes**, not only UTF-8 text — and its layout (4-byte length, then raw bytes) is the one a field table reuses for binary values, under their own tag `x` ([§5](#5-key-value-dictionaries--field-tables-and-self-describing-tags))
 
 Two string widths now exist for two different needs: `shortstr` for short, protocol-level names; `longstr` for anything that might legitimately be large or arbitrary.
 
@@ -282,14 +279,15 @@ Every argument we encoded so far was **strictly positional**: the method's schem
   - `'I'` (`0x49` / dec 73, 4 bytes): signed 32-bit integer
   - `'i'` (`0x69` / dec 105, 4 bytes): unsigned 32-bit integer
   - `'l'` (`0x6C` / dec 108, 8 bytes): signed 64-bit integer
-  - `'L'` (`0x4C` / dec 76, 8 bytes): unsigned/signed 64-bit integer
   - `'f'` (`0x66` / dec 102, 4 bytes): IEEE-754 single-precision float
   - `'d'` (`0x64` / dec 100, 8 bytes): IEEE-754 double-precision float
+  - `'D'` (`0x44` / dec 68, 5 bytes): decimal — 1-octet scale (number of decimal places) + 4-byte signed integer value
   - `'S'` (`0x53` / dec 83, 4-byte length + bytes): `longstr` string
   - `'A'` (`0x41` / dec 65, 4-byte length + values): array of tagged values (`[tag][value][tag][value]...`)
   - `'T'` (`0x54` / dec 84, 8 bytes): timestamp (64-bit POSIX seconds)
   - `'F'` (`0x46` / dec 70, 4-byte length + pairs): nested field table (allowing maps inside maps)
   - `'V'` (`0x56` / dec 86, 0 bytes): void / null (no value octets follow)
+  - `'x'` (`0x78` / dec 120, 4-byte length + bytes): byte array — raw binary, unlike `'S'` which is meant for text
 
 - **Example — putting it together: a single dictionary containing three different value types at once:**
   - say a queue is configured with `{"count": 42, "urgent": true, "env": "prod"}`:

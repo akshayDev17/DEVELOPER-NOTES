@@ -1,10 +1,7 @@
 # M2 · How Does One Turn Begin and End on a Raw TCP Socket?
 
 > **Module question:** How do peers establish message boundaries and multiplex streams over raw TCP?
-> **Cross-cutting threads:** Failure modes · Tradeoff ledger · AMQP 0-9-1 Spec at a glance
-> **Domain spine:** E-commerce checkout publisher (`OrderSvc`) $
-ightarrow$ AMQP Broker $
-ightarrow$ Subscriber worker pools (Email, Inventory, Fraud).
+> **Domain spine:** E-commerce checkout publisher (`OrderSvc`) $\rightarrow$ AMQP Broker $\rightarrow$ Subscriber worker pools (Email, Inventory, Fraud).
 
 ---
 ## Table of contents
@@ -72,11 +69,12 @@ One byte prepended that names the kind of turn — the receiver reads it first, 
   - **type `2` — content header** (`0x02`): when a Publisher sends a business message, its metadata travels in its own frame — how big is the payload in total? what content type? what priority? TTL?; the receiver needs this *before* any payload bytes arrive so it knows how much to expect
   - **type `3` — content body** (`0x03`): the raw bytes of the business message payload; a large payload cannot fit in a single frame — frame size is capped (negotiated at connection time, typically 128 KB); so the payload is chopped into chunks, each sent as a separate type `3` frame, and the receiver accumulates them until it has received exactly as many bytes as the content header declared
 
-    Example — sending a 350 KB image, with a frame cap of 128 KB:
+    Example — `OrderSvc` publishing an `OrderPlaced` event with a 350 KB invoice PDF attached, with a frame cap of 128 KB:
     - content header frame (type `2`): declares total payload size = 358,400 bytes
-    - content body frame 1 (type `3`): bytes 0 – 131,071 (128 KB chunk)
-    - content body frame 2 (type `3`): bytes 131,072 – 262,143 (128 KB chunk)
-    - content body frame 3 (type `3`): bytes 262,144 – 358,399 (remaining ~94 KB)
+    - `frame_max` counts the *whole* frame, including the 7-byte header and the 1-byte frame-end — so each body frame carries at most 131,072 − 8 = **131,064** payload bytes
+    - content body frame 1 (type `3`): bytes 0 – 131,063 (131,064 bytes)
+    - content body frame 2 (type `3`): bytes 131,064 – 262,127 (131,064 bytes)
+    - content body frame 3 (type `3`): bytes 262,128 – 358,399 (remaining 96,272 bytes, ~94 KB)
     - receiver accumulates all 3 chunks; once it has received exactly 358,400 bytes it knows the full payload is complete — the content header told it the finish line
   - **type `8` — heartbeat** (`0x08`): either side can go silent on a TCP connection (firewall idle timeout, kernel freeze) without the connection being visibly dropped; **heartbeat is a no-op ping — empty payload**, just proof of life; the receiver notes the peer is alive and does nothing else
   - these 4 cover everything: **commands** (method), **message metadata** (content header), **message body chunks** (content body), **liveness** (heartbeat) — no other kind of turn exists in AMQP 0-9-1
@@ -181,7 +179,7 @@ A fixed sentinel byte — `0xCE` — appended right after the payload; after rea
    │ channel
   type
   ```
-  - the length field reads `6` instead of `5` — one stray bit, one off-by-one bug — and the receiver takes 6 bytes as payload: `68 65 6c 6c 6f CE`; the real frame-end byte gets eaten as if it were data
+  - the length field reads `6` instead of `5` — a flipped bit or an off-by-one bug — and the receiver takes 6 bytes as payload: `68 65 6c 6c 6f CE`; the real frame-end byte gets eaten as if it were data
   - receiver then checks the *next* byte for frame-end — but that byte is `01`, the start of the next frame's type field, not `0xCE`
   - mismatch → the receiver knows it has drifted out of sync, and can stop and close the connection instead of silently misparsing everything from here on
 

@@ -1,23 +1,21 @@
 # M1 · Origins — Why a Broker Exists at All
 
 > **Module question:** Why must a message broker exist at all, and how do client-server and database queues fail?
-> **Cross-cutting threads:** Failure modes · Tradeoff ledger · AMQP 0-9-1 Spec at a glance
-> **Domain spine:** E-commerce checkout publisher (`OrderSvc`) $
-ightarrow$ AMQP Broker $
-ightarrow$ Subscriber worker pools (Email, Inventory, Fraud).
+> **Domain spine:** E-commerce checkout publisher (`OrderSvc`) $\rightarrow$ AMQP Broker $\rightarrow$ Subscriber worker pools (Email, Inventory, Fraud).
 
 ---
-
-![AMQP Full Stack Architecture](amqp-architecture.png)
 
 ## Table of contents
 
 - [1. The baseline: client-server](#1-the-baseline-client-server)
 - [2. Where synchronous client-server breaks: the nature of async side-jobs](#2-where-synchronous-client-server-breaks-the-nature-of-async-side-jobs)
 - [3. Doubt 1 — why volatile RAM and background threads fail](#3-doubt-1--why-volatile-ram-and-background-threads-fail)
+- [4. Doubt 2 — why a database table fails as a queue](#4-doubt-2--why-a-database-table-fails-as-a-queue)
+- [5. Conclusion from Doubt 2 — the workload demands a purpose-built queue engine](#5-conclusion-from-doubt-2--the-workload-demands-a-purpose-built-queue-engine)
 - [6. Doubt 3 — what happens when you pair an L7 Load Balancer with a Queue Engine](#6-doubt-3--what-happens-when-you-pair-an-l7-load-balancer-with-a-queue-engine)
-- [7. Conclusion from Doubt 3 — the 9 unresolvable needs](#7-conclusion-from-doubt-3--the-9-unresolvable-needs)
+- [7. Conclusion from Doubt 3 — the 8 unresolvable needs](#7-conclusion-from-doubt-3--the-8-unresolvable-needs)
 - [8. The architecture we just uncovered — assembling the puzzle](#8-the-architecture-we-just-uncovered--assembling-the-puzzle)
+- [9. The philosophical kernel and hence AMQP](#9-the-philosophical-kernel-and-hence-amqp)
 
 ---
 
@@ -30,72 +28,73 @@ ightarrow$ Subscriber worker pools (Email, Inventory, Fraud).
 ## 2. Where synchronous client-server breaks: the nature of async side-jobs
   - in a pure sync call, the client waits until *everything* is done before getting an answer
   - but almost every real workflow has non-essential side-jobs:
-    - coffee order placed → email receipt, update loyalty points, notify barista tablet
-      - even the actual order being cooked/made is a side process.
+    - order placed at checkout (`OrderSvc`) → email the receipt, decrement warehouse inventory, run a fraud check
+      - even packing and shipping the order is a side process.
       - basically these side jobs shouldn't stop others in line from placing their orders, think of it in this manner
-    - user signs up → send welcome email across the internet
-  - if you do side-jobs synchronously, a slow downstream (e.g. an email service taking 30s or going down completely) **breaks the front door**: the user cannot even place an order or sign up
+  - if you do side-jobs synchronously, a slow downstream (e.g. an email service taking 30s or going down completely) **breaks the front door**: the customer cannot even place an order
   - the core insight (the deli counter ticket): **separate the moment you ask for something from the moment someone actually does it**
   - the front door does the minimum essential work (validates, stores, answers with success in 20ms), and drops a ticket in the back for workers to chew through at their own pace
 ## 3. Doubt 1 — why volatile RAM and background threads fail
   - spawn a background thread, fire a non-blocking HTTP call, or fire-and-forget: why isn't that enough?
   - **where does the ticket live?** in the web server process's volatile RAM
   - **the RAM hazard (restarts wipe work, outages crash the server):**
-    - if the web server restarts or deploys a new build, memory wipes — the customer got the green tick, but the receipt and loyalty points vanish forever
+    - if the web server restarts or deploys a new build, memory wipes — the customer got the green tick, but the receipt email, the inventory decrement and the fraud check vanish forever
     - if the downstream email service goes down for an hour, pending tasks accumulate in memory until Out-Of-Memory (OOM) crashes the *entire* checkout server
   - **in short:** an async call doesn't create durability or backpressure; it just sweeps pending work into volatile RAM and prays nothing restarts or stalls
-- **Doubt 2: "If volatile RAM is the issue, just write the task to a persistent database table (`status = 'PENDING'`) and have workers poll it"**
-  - the engineer's immediate retort: write the order and its side-jobs into disk-backed SQL, answer with the green tick, and let background worker threads drain the table — why isn't a DB table enough?
-  - **but first: which shape of durable storage can even do this?** before judging the engineer's reach for SQL, let's check what else exists and whether any of it fits better
-    - **key-value store** — no notion of "oldest" or any order at all
-      - to get FIFO out of it you'd hand-build a sorted index on top; at that point you've invented your own ordering structure on a store that wasn't meant for it
-    - **LSM-tree store** — write-optimised: new writes go into an in-memory buffer, then get flushed to disk in sorted batches, merged later in the background
-      - a queue has **two kinds of writes**, not one:
-        - **enqueue (producer-side write)** — append a new ticket at the tail; sequential, high-rate, no cross-worker coordination needed; LSM is perfect for this
-        - **claim (consumer-side write)** — a read-then-exclusive-write: "I will be the one worker who gets this row" — needs atomic, cross-worker visibility on each claim
-          <details>
-          <summary>Why does a claim strictly require atomicity and cross-worker visibility?</summary>
-
-          - since tickets must be processed in strict FIFO order, workers can't just pick random tickets to dodge collisions
-          - hence, the ticket at the queue's front needs to leave first — one target, every worker
-          - *atomic*: when worker A starts claiming this ticket, worker B can't interleave its own claim-steps between A's steps (shared resource, critical section, avoid racing)
-          - *cross-worker visibility*: the instant worker A has written its claim, every other worker sees it — worker B reading row #42 even a microsecond later must already see "owner=A", never a stale "still available" view
-          - LSM's speed comes from deliberately skipping exactly that coordination (buffered, batched writes)
-
-          </details>
-      - net: LSM solves the enqueue; it does nothing for the claim, which is where the contention actually lives
-    - **relational table** — the one the engineer reached for, the one already running under half the company's services; so let's see what it actually does under this load:
-      - **the polling dilemma (latency vs. wasted CPU):** workers must poll `SELECT * FROM tasks WHERE status = 'PENDING' LIMIT 10`; poll every 10ms and you hammer DB CPU/IO on empty tables all night; poll every 5s and every task suffers up to 5s of artificial lag
-      - **lock contention & table bloat — twenty workers racing for the same oldest rows:**
-        - **20 workers competing for tickets do `SELECT ... FOR UPDATE SKIP LOCKED`:**
-          - `FOR UPDATE` still guarantees no two workers ever claim the same row — that part never breaks
-          - `SKIP LOCKED` fixes the waiting a worker did naively: skip the locked row, go claim the next one instead
-        - **persistence table bloat — a relational table isn't built for a FIFO line:**
-          <details>
-          <summary>How index thrashing, MVCC dead tuples, and vacuum overhead choke relational queue tables</summary>
-
-          - every worker's query enters the `status = 'PENDING'` index at the same point — the oldest rows, sorted together
-          - nothing shards that read path by default — sharding is a feature you'd have to build yourself
-          - so every worker ends up hammering the same physical index pages at once — **index thrashing**
-          - **MVCC (Multi-Version Concurrency Control) never overwrites a row in place:**
-            - every `UPDATE` writes a whole new version of the row, and leaves the old version behind, untouched, as a **dead tuple**
-            - claiming a ticket is one `UPDATE` (`PENDING → PROCESSING`), finishing it is a second `UPDATE` (`→ DONE`) — two dead tuples per ticket
-            - those dead tuples pile up at the queue's full throughput, and reclaiming them is a background job — **vacuum overhead**
-          - everyone is still converging on that same hot, sorted region of the index at once — **lock contention at scale**
-
-          </details>
-      - **the table keeps growing a list of problems, not answers — none of this comes free on a database never designed for it:**
+## 4. Doubt 2 — why a database table fails as a queue
+- the engineer's immediate retort: *"If volatile RAM is the issue, just write the task to a persistent database table (`status = 'PENDING'`) and have workers poll it"* — write the order and its side-jobs into disk-backed SQL, answer with the green tick, and let background worker threads drain the table — why isn't a DB table enough?
+- **but first: which shape of durable storage can even do this?** before judging the engineer's reach for SQL, let's check what else exists and whether any of it fits better
+  - **key-value store** — no notion of "oldest" or any order at all
+    - to get FIFO out of it you'd hand-build a sorted index on top; at that point you've invented your own ordering structure on a store that wasn't meant for it
+  - **LSM-tree store** — write-optimised: new writes go into an in-memory buffer, then get flushed to disk in sorted batches, merged later in the background
+    - a queue has **two kinds of writes**, not one:
+      - **enqueue (producer-side write)** — append a new ticket at the tail; sequential, high-rate, no cross-worker coordination needed; LSM is perfect for this
+      - **claim (consumer-side write)** — a read-then-exclusive-write: "I will be the one worker who gets this row" — needs atomic, cross-worker visibility on each claim
         <details>
-        <summary>The list of broker features you are forced to hand-code inside SQL</summary>
+        <summary>Why does a claim strictly require atomicity and cross-worker visibility?</summary>
 
-        - who resets a row if the worker that claimed it dies mid-task — a **visibility timeout**, hand-built
-        - how many times a failed row gets retried, and with what growing delay — **exponential backoff**, hand-built
-        - where a row goes once it has failed too many times to make sense — a second table, hand-built
-        - which workers should even see which rows, if more than one kind of job shares the table — **routing**, hand-built
+        - since tickets must be processed in strict FIFO order, workers can't just pick random tickets to dodge collisions
+        - hence, the ticket at the queue's front needs to leave first — one target, every worker
+        - *atomic*: when worker A starts claiming this ticket, worker B can't interleave its own claim-steps between A's steps (shared resource, critical section, avoid racing)
+        - *cross-worker visibility*: the instant worker A has written its claim, every other worker sees it — worker B reading row #42 even a microsecond later must already see "owner=A", never a stale "still available" view
+        - LSM's speed comes from deliberately skipping exactly that coordination (buffered, batched writes)
 
         </details>
-      - **in short:** every one of those is a feature you now have to invent by hand, on a table that was built for `WHERE customer_id = 42`, not for millions of rows appearing and disappearing at the front and back of a line
-- <a id="conclusion-doubt-2"></a>**Conclusion from Doubt 2 — the workload demands a purpose-built queue engine, and every primitive it needs traces back to a failure above:**
+    - net: LSM solves the enqueue; it does nothing for the claim, which is where the contention actually lives
+  - **relational table** — the one the engineer reached for, the one already running under half the company's services; so let's see what it actually does under this load:
+    - **the polling dilemma (latency vs. wasted CPU):** workers must poll `SELECT * FROM tasks WHERE status = 'PENDING' LIMIT 10`; poll every 10ms and you hammer DB CPU/IO on empty tables all night; poll every 5s and every task suffers up to 5s of artificial lag
+    - **lock contention & table bloat — twenty workers racing for the same oldest rows:**
+      - **20 workers competing for tickets do `SELECT ... FOR UPDATE SKIP LOCKED`:**
+        - `FOR UPDATE` still guarantees no two workers ever claim the same row — that part never breaks
+        - `SKIP LOCKED` fixes the waiting a worker did naively: skip the locked row, go claim the next one instead
+      - **persistence table bloat — a relational table isn't built for a FIFO line:**
+        <details>
+        <summary>How index thrashing, MVCC dead tuples, and vacuum overhead choke relational queue tables</summary>
+
+        - every worker's query enters the `status = 'PENDING'` index at the same point — the oldest rows, sorted together
+        - nothing shards that read path by default — sharding is a feature you'd have to build yourself
+        - so every worker ends up hammering the same physical index pages at once — **index thrashing**
+        - **MVCC (Multi-Version Concurrency Control) never overwrites a row in place:**
+          - every `UPDATE` writes a whole new version of the row, and leaves the old version behind, untouched, as a **dead tuple**
+          - claiming a ticket is one `UPDATE` (`PENDING → PROCESSING`), finishing it is a second `UPDATE` (`→ DONE`) — two dead tuples per ticket
+          - those dead tuples pile up at the queue's full throughput, and reclaiming them is a background job — **vacuum overhead**
+        - everyone is still converging on that same hot, sorted region of the index at once — **lock contention at scale**
+
+        </details>
+    - **the table keeps growing a list of problems, not answers — none of this comes free on a database never designed for it:**
+      <details>
+      <summary>The list of broker features you are forced to hand-code inside SQL</summary>
+
+      - who resets a row if the worker that claimed it dies mid-task — a **visibility timeout**, hand-built
+      - how many times a failed row gets retried, and with what growing delay — **exponential backoff**, hand-built
+      - where a row goes once it has failed too many times to make sense — a second table, hand-built
+      - which workers should even see which rows, if more than one kind of job shares the table — **routing**, hand-built
+
+      </details>
+    - **in short:** every one of those is a feature you now have to invent by hand, on a table that was built for `WHERE customer_id = 42`, not for millions of rows appearing and disappearing at the front and back of a line
+<a id="conclusion-doubt-2"></a>
+## 5. Conclusion from Doubt 2 — the workload demands a purpose-built queue engine
+- every primitive it needs traces back to a failure above:
   - **FIFO ordering is structural, not indexed** — the queue IS a line, not a sorted table; solves KV's missing order + the B-tree thrashing
   - **a *ticket-claim* is a first-class atomic operation (not read+UPDATE)** — the engine exposes a single `receive()` primitive that picks the next unclaimed ticket and marks it claimed in one indivisible step; no composed SQL, no MVCC, no dead tuples — solves LSM's unaffordable coordination + relational's MVCC dead tuples
   - **push-based delivery** — solves the polling dilemma: the engine notifies workers, nobody hammers an empty table
@@ -109,7 +108,8 @@ ightarrow$ Subscriber worker pools (Email, Inventory, Fraud).
     - operational metrics (queue depth, throughput, unacked count) exposed for external auto-scaling
   - **This is the queue engine.**
 ## 6. Doubt 3 — what happens when you pair an L7 Load Balancer with a Queue Engine
-  - the engineer's next reach: use what's already understood — an L7 LB for Query Engine (QELB) for HTTP routing and distribution, the queue engine servers (QES) for durable async storage; wire them together
+  - in this section `svc1`, `svc2`, `svc3` are the Email, Inventory and Fraud services, and the client is the checkout service `OrderSvc`
+  - the engineer's next reach: use what's already understood — an L7 load balancer in front of the queue engine (QELB) for HTTP routing and distribution, the queue engine servers (QES) for durable async storage; wire them together
   - **Ingest (publishing side):**
     - client sends HTTP request (for svc1) to QELB
     - QELB **consistent-hashes on service name** → svc1 always routes to the QES node that leads svc1's queue (fixes fragmentation — all svc1 traffic ends up in one line, not split across QES nodes)
@@ -134,7 +134,7 @@ ightarrow$ Subscriber worker pools (Email, Inventory, Fraud).
           - head-of-line blocking — HTTP request-response forces the client to block waiting on disk/quorum roundtrips per message, choking publishing throughput
         - **Hack 2: Keep the raw TCP socket open for async pushbacks** (client pipelines writes, server pushes back "msg #101 is on disk")
           - the moment you do this, you abandoned standard HTTP and reinvented an asynchronous, pipelined messaging protocol over TCP with sequence numbers and acknowledgements
-          - this is literally the invention of AMQP's **Publisher Confirms** (`confirm.select` + `basic.ack`)
+          - this is literally the invention of **Publisher Confirms** (`confirm.select` + `basic.ack`), the RabbitMQ extension to AMQP 0-9-1 that does exactly this
 
         </details>
       - <a id="problem-fanout"></a>*"what if one event (e.g. 'order placed') needs to land in svc1's queue AND svc2's queue AND svc3's queue?"* → the client has to know all three and POST three times; adding svc4 means changing every client — no fanout primitive
@@ -166,8 +166,7 @@ ightarrow$ Subscriber worker pools (Email, Inventory, Fraud).
           - **dynamic subscription:** adding a new consumer (or retiring an old one) should just mean attaching or removing a queue at the broker — with zero code changes or redeployments to the publisher
 
           </details>
-      - <a id="problem-content-routing"></a>*"what if the routing decision depends on the message body (premium customers → premium queue), not the URL?"* → QELB only sees URL/headers; the QES sees opaque bytes — no content-based routing
-      - <a id="problem-cross-queue-atomicity"></a>*"what if one event needs to land in svc1's AND svc2's queue atomically — all-or-nothing?"* → two independent writes, two independent confirmations — no cross-queue transaction
+      - <a id="problem-content-routing"></a>*"what if the routing decision depends on the message body (orders above $1,000 → a manual fraud-review queue), not the URL?"* → QELB only sees URL/headers; the QES sees opaque bytes — no content-based routing
       - <a id="problem-logical-destinations"></a>*"what if I want to publish to a logical name ('order-events') and let the broker decide which queue(s) it maps to today?"*
         - **the URL IS the destination:** in this HTTP model, hitting `POST /email-service` physically dictates the queue created on disk (`queue_email-service`); the publisher is directly married to the physical layout of the consumer
         <details>
@@ -212,7 +211,7 @@ ightarrow$ Subscriber worker pools (Email, Inventory, Fraud).
         - **The clean AMQP solution:**
           - the worker keeps **one persistent TCP connection** to the broker
           - the broker pushes the message down the pipe
-          - when the worker finishes 10 seconds later, it sends a single 8-byte frame back up the same pipe: `basic.ack(delivery_tag=42)`
+          - when the worker finishes 10 seconds later, it sends a single 21-byte frame back up the same pipe: `basic.ack(delivery_tag=42)`
           - clean, stateful, and bidirectional on a single socket — zero ambiguous reverse HTTP calls
 
         </details>
@@ -224,7 +223,7 @@ ightarrow$ Subscriber worker pools (Email, Inventory, Fraud).
           - Worker 3 receives a `SIGTERM` (e.g. during a routine rolling deploy or auto-scale down)
           - it has 2 long-running jobs in progress that will take 20 seconds to finish
           - to stop getting new jobs, Worker 3 fails its LB health check (returns `503 Service Unavailable`)
-          - **the health check polling lag:** it takes 5 to 15 seconds for an L7 LB to poll health checks and mark an instance as "unhealthy"; during those 10 seconds, the QES forwarder is still blasting HTTP POSTs at the LB, and the LB is still routing new jobs to Worker 3!
+          - **the health check polling lag:** it takes 5 to 15 seconds for an L7 LB to poll health checks and mark an instance as "unhealthy"; during that window, the QES forwarder is still blasting HTTP POSTs at the LB, and the LB is still routing new jobs to Worker 3!
           - Worker 3 is forced to reject them (`503`), forcing the QES forwarder to catch 503s, back off, and retry
           - **rolling deploy catastrophe:** if all workers cycle during a deploy, the service LB returns `502 / 503` across the board; the QES forwarder spams dead-letter queues assuming the service is dead, when it was simply restarting
         - **The clean AMQP solution:**
@@ -249,12 +248,11 @@ ightarrow$ Subscriber worker pools (Email, Inventory, Fraud).
     - each shard behaves as an independent queue with its own forwarder pool
     - combined throughput scales linearly with shard count
     - known trade-off (not a hole — a cost you accept): FIFO ordering is preserved **per shard**, not globally across svc1 — acceptable for most workloads, unacceptable for ones that need strict total order across all svc1 traffic
-## 7. Conclusion from Doubt 3 — the 9 unresolvable needs
+## 7. Conclusion from Doubt 3 — the 8 unresolvable needs
   - **publisher confirms** — the broker explicitly confirms durability contracts (e.g. `basic.ack` on quorum write); solves [HTTP 2xx's inability to express whether a ticket is in transient RAM, on disk, or replicated](#problem-durability-levels)
   - **broker-managed fan-out** — the broker duplicates a single published event into multiple independent subscriber queues simultaneously; solves [the client having to loop and POST to every department separately](#problem-fanout)
   - **logical-to-physical routing (Exchanges + Bindings)** — publishers emit to an abstract exchange, and dynamic rules wire it to physical queues; solves [consumer internal upgrades (v1 → v2) and priority rerouting leaking into publisher code](#problem-logical-destinations)
   - **content-based routing** — the broker inspects message metadata/attributes to decide the destination; solves [QELB's blindness to payload bodies](#problem-content-routing)
-  - **cross-queue atomic publishing** — all-or-nothing multi-queue delivery inside the broker; solves [partial failures where Email gets an order but Analytics is missed](#problem-cross-queue-atomicity)
   - **consumer-driven prefetch (`basic.qos`)** — workers tell the broker "push at most N unacked messages at a time"; solves [QES forwarders overwhelming heavy worker processes into cascading OOM crashes](#problem-consumer-prefetch)
   - **stateful bidirectional ACK (`basic.ack`) over a persistent socket** — the worker holds one TCP connection and ACKs only upon actual task completion; solves [HTTP's Double-ACK failure and the Two Generals' Problem](#problem-explicit-ack)
   - **protocol-level consumer lifecycle (`basic.cancel`)** — worker signals instant, graceful detachment before finishing in-flight jobs; solves [L7 LB health-check polling lag, 503 retry storms, and false dead-lettering during deploys](#problem-consumer-lifecycle)
@@ -264,7 +262,7 @@ ightarrow$ Subscriber worker pools (Email, Inventory, Fraud).
 
 ![AMQP Full Stack Architecture](amqp-architecture.png)
 
-  - having hit every wall in client-server, databases, and load balancers, the complete architecture of a message broker (and AMQP) now falls into place — not by committee design, but as the inevitable resolution to our 9 unresolvable problems:
+  - having hit every wall in client-server, databases, and load balancers, the complete architecture of a message broker (and AMQP) now falls into place — not by committee design, but as the inevitable resolution to our 8 unresolvable problems:
   - **1. The Core In-Broker Entities (Separating Routing from Storage)**
     - **The Publisher (Producer):**
       - emits an event with an abstract destination name and optional routing metadata
@@ -294,36 +292,36 @@ ightarrow$ Subscriber worker pools (Email, Inventory, Fraud).
       - born from the [cascading OOM worker crashes](#problem-consumer-prefetch)
       - the consumer dictates the pace: tells the broker *"send me at most N unacknowledged messages at a time"*
       - the broker pauses push delivery to that specific worker until the worker settles existing in-flight jobs
-    - **Settlement & Safety Protocol (`basic.ack` / `basic.nack`):**
+    - **Settlement & Safety Protocol (`basic.ack`, plus RabbitMQ's `basic.nack` extension):**
       - born from the [HTTP Double-ACK and Two Generals' failure](#problem-explicit-ack)
       - the worker finishes the 10-second processing task to absolute completion
-      - the worker sends a single 8-byte frame up its existing socket: `basic.ack(delivery_tag)`
-      - if the worker crashes before sending the ACK, the broker's claim lease expires and the ticket cleanly returns to the queue head
+      - the worker sends a single 21-byte frame up its existing socket: `basic.ack(delivery_tag)`
+      - if the worker crashes before sending the ACK, the broker notices the dead connection (heartbeat timeout) and returns the ticket to the queue; if the worker is alive but stuck, RabbitMQ's delivery acknowledgement timeout (an extension, not part of the AMQP spec) reclaims it
     - **Instant Graceful Detachment (`basic.cancel`):**
-      - born from the [15-second L7 LB health-check polling lag and 503 deploy storms](#problem-consumer-lifecycle)
+      - born from the [L7 LB health-check polling lag of up to 15 seconds and 503 deploy storms](#problem-consumer-lifecycle)
       - upon `SIGTERM`, worker sends `basic.cancel` over the socket; broker immediately stops assigning it new tasks
       - worker drains active in-flight jobs, sends ACKs, closes connection, and exits cleanly
-  ## 9. The philosophical kernel and hence AMQP
-    - **client-server** = the coupling *"I know you, and I want an answer now"* → direct connection is the right design
-    - **messaging** = *"a business fact occurred, and whoever cares will handle it when they can"* → the broker is the minimum architecture that makes that true
-    - the middleman is not a tax; it is the entity that owns the shared state neither side can own alone: routing tables, buffering, durable delivery contracts, and consumer coordination
+## 9. The philosophical kernel and hence AMQP
+  - **client-server** = the coupling *"I know you, and I want an answer now"* → direct connection is the right design
+  - **messaging** = *"a business fact occurred, and whoever cares will handle it when they can"* → the broker is the minimum architecture that makes that true
+  - the middleman is not a tax; it is the entity that owns the shared state neither side can own alone: routing tables, buffering, durable delivery contracts, and consumer coordination
   - **Hence AMQP:**
     - AMQP is **not** a producer-to-consumer protocol; it is the physical wire specification that makes the conversations above real over raw TCP
-    - every frame, method, and header derived in §1–§9 exists solely to give physical wire reality to the broker architecture derived above
-    - §0 formalizes what must be true for a message to count as solved, and §1 starts cutting the bytes
+    - every frame, method, and header derived in [M2](../m2-framing/README.md) through [M9](../m9-confirms/README.md) exists solely to give physical wire reality to the broker architecture derived above
+    - [M2](../m2-framing/README.md) starts cutting the bytes
 
-The developer at the payment company (a user of your AMQP solution) writes only this:
+The developer on the checkout team (writing `OrderSvc`, a user of your AMQP solution) writes only this:
 
 ```python
 channel = connection.open_channel(1)
-channel.queue_declare("payments.pending")
-channel.publish(exchange="orders", routing_key="payment.created", body=payload)
+channel.queue_declare("email_tasks")
+channel.publish(exchange="orders", routing_key="orders.placed", body=payload)
 ```
 
 Your AMQP client library (the SDK you ship to them) translates those calls into actual frame bytes on the wire:
 
 ```
-Payment company developer
+Checkout team developer (OrderSvc)
         │  calls high-level API (queue_declare, publish, ack...)
         ▼
 Your AMQP client library (SDK)
@@ -338,7 +336,7 @@ Your AMQP Broker
 Your AMQP server library
 ```
 
-The payment developer never touches a frame. The frame is entirely your SDK's concern — that is what the SDK is for.
+The checkout developer never touches a frame. The frame is entirely your SDK's concern — that is what the SDK is for.
 
 ---
 
