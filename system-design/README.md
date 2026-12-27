@@ -1,6 +1,6 @@
-# System Design Master Interview Preparation Repository
+# System Design Master Curriculum & Reference Repository
 
-> A comprehensive, ground-up curriculum and reference repository for **Low-Level Design (LLD / OOD / Machine Coding)** and **High-Level Design (HLD / Distributed Systems)** interview preparation.
+> A comprehensive, first-principles curriculum and reference repository covering **Low-Level Design (LLD / OOD / Machine Coding)**, **High-Level Design (HLD / Distributed Systems)**, and **Deep Applications (Protocol & Engine Derivations)**.
 
 ---
 
@@ -10,37 +10,68 @@
 flowchart TD
     SD["<b>System Design Master Curriculum</b>"]
     
-    SD --> LLD["<b>Low-Level Design (LLD / OOD)</b><br/>• Object-Oriented Foundations & UML<br/>• SOLID Principles & Clean Architecture<br/>• Gang of Four (GoF) Design Patterns<br/>• Concurrency, Mutexes & State Safety<br/>• 30+ Machine Coding Problems<br/><br/>👉 <b><a href='low-level-design/README.md'>Open LLD Coursework</a></b>"]
+    SD --> LLD["<b>Low-Level Design (LLD / OOD)</b><br/>• OOP Foundations & Class Modeling<br/>• SOLID Principles & Clean Architecture<br/>• GoF Design Patterns (Creational/Structural/Behavioral)<br/>• Concurrency, Thread Safety & Synchronization<br/>• 30+ Machine Coding & Design Problems<br/><br/>👉 <b><a href='low-level-design/README.md'>Open LLD Coursework</a></b>"]
     
-    SD --> HLD["<b>High-Level Design (HLD / Distributed Systems)</b><br/>• Scalability, Networking & Caching<br/>• Databases, Storage Engines & Sharding<br/>• CAP Theorem, Consensus & Consistency<br/>• Message Queues (Kafka) & Resiliency<br/>• 30+ Distributed Systems Case Studies<br/><br/>👉 <b><a href='high-level-design/README.md'>Open HLD Coursework</a></b>"]
+    SD --> HLD["<b>High-Level Design (HLD / Distributed Systems)</b><br/>• Networking Foundations (OSI, HTTP/2, gRPC)<br/>• Scalability, Load Balancers & Caching<br/>• Databases, Storage Engines & Partitioning<br/>• CAP Theorem, Consensus & Consistency<br/>• 30+ Distributed Systems Case Studies<br/><br/>👉 <b><a href='high-level-design/README.md'>Open HLD Coursework</a></b>"]
+
+    SD --> DA["<b>Deep Applications</b><br/>• AMQP 0-9-1: Wire protocol & broker architecture (M1–M9)<br/>• Kafka: Protocol & partitioned commit log engine (M1–M18)<br/>• First-principles derivations down to bytes on the wire<br/><br/>👉 <b><a href='deep-applications/README.md'>Open Deep Applications</a></b>"]
 ```
 
 ---
 
-## 🗂️ Directory Structure
+## 🗂️ Repository Structure
 
 ```
 system-design/
-├── README.md                      <-- Root Master Navigation Hub (This file)
+├── README.md                      <-- Master Navigation Hub (This file)
 ├── low-level-design/              <-- Low-Level Design (LLD) & OOD Track
-│   └── README.md                  <-- Complete LLD Master Coursework & Problem Taxonomy
-└── high-level-design/             <-- High-Level Design (HLD) & Distributed Systems Track
-    └── README.md                  <-- Complete HLD Master Coursework & Architecture Case Studies
+│   ├── README.md                  <-- LLD Master Curriculum & Problem Taxonomy
+│   ├── OOP/                       <-- OOP Foundations & Class Relationships
+│   ├── SOLID/                     <-- SOLID Principles & Code Hygiene Examples
+│   ├── design-patterns/           <-- Creational, Structural & Behavioral Patterns
+│   ├── concurrency/               <-- Locks, Thread Safety & Lock-Free Data Structures
+│   ├── architecture/              <-- Schema Design, API Contracts & Clean Architecture
+│   └── problem-solutions/         <-- 30+ Machine Coding Implementations
+├── high-level-design/             <-- High-Level Design (HLD) & Distributed Systems Track
+│   ├── README.md                  <-- HLD Master Curriculum & Case Study Taxonomy
+│   ├── networking-foundations/    <-- OSI Layers, L4/L7, HTTP/1.1-2-3, gRPC, Gateways
+│   ├── scalability-building-blocks/ <-- Load Balancing, CDNs, Distributed Caching
+│   ├── database-architectures-storage-partitioning/ <-- B-Trees/LSM, Sharding, SQL vs NoSQL
+│   ├── distributed-systems-theory/ <-- CAP/PACELC, Consensus (Raft/Paxos), 2PC/Saga
+│   ├── asynchronous-processing/   <-- Message Queues, Event Streaming, Delivery Guarantees
+│   ├── resiliency-reliability-observability/ <-- Circuit Breakers, Rate Limiters, Tracing
+│   └── problem-solutions/         <-- 30+ Real-World Distributed Architecture Case Studies
+└── deep-applications/             <-- First-Principles Systems Derivations (AMQP 0-9-1 & Kafka)
+    ├── README.md                  <-- Index of Deep Application Courseworks
+    ├── amqp-0-9-1/                <-- AMQP 0-9-1 Broker & Wire Protocol (M1–M9)
+    │   ├── syllabus.md            <-- 9-Module Syllabus Blueprint
+    │   └── modules/               <-- m1-origins through m9-confirms
+    └── kafka/                     <-- Distributed Log Engine & Kafka Protocol (M1–M18)
+        ├── syllabus.md            <-- 18-Module Syllabus Blueprint
+        └── modules/               <-- m1-origins through m18-appendix
 ```
 
 ---
 
-## 📊 Comparison Matrix: LLD vs. HLD
+## 📊 Comparison Matrix: LLD vs. HLD vs. Deep Applications
 
-| Dimension | Low-Level Design (LLD / OOD) | High-Level Design (HLD / Distributed Systems) |
-| :--- | :--- | :--- |
-| **Primary Scope** | Micro-architecture inside a single process / machine | Macro-architecture across a cluster of distributed servers |
-| **Core Abstractions** | Classes, Objects, Interfaces, Design Patterns, Data Structures | Microservices, Load Balancers, Databases, Caches, Message Queues |
-| **Guiding Principles** | SOLID, DRY, KISS, YAGNI, Composition over Inheritance | CAP Theorem, PACELC, ACID vs BASE, High Availability, SLA/SLO |
-| **Output in Interview** | Working, extensible, thread-safe code + Class & Sequence diagrams | End-to-end component architecture diagram + Data schemas + Capacity math |
-| **Interview Duration** | 45–90 minutes (Whiteboard or Machine Coding) | 45–60 minutes (Whiteboard / Architecture Diagramming) |
-| **Target Roles** | SDE-1, SDE-2, SDE-3 | SDE-2, SDE-3, Staff / Principal Engineers, Engineering Managers |
-| **Direct Link** | 📖 [Low-Level Design Coursework](low-level-design/README.md) | 📖 [High-Level Design Coursework](high-level-design/README.md) |
+| Dimension | Low-Level Design (LLD / OOD) | High-Level Design (HLD / Distributed Systems) | Deep Applications |
+| :--- | :--- | :--- | :--- |
+| **Primary Scope** | Micro-architecture within a single process | Macro-architecture across server clusters | First-principles protocol & engine internals |
+| **Core Abstractions** | Classes, Interfaces, Patterns, Locks, Memory | Services, Load Balancers, Databases, Queues | Frames, Schemas, Record Batches, Log Files, Offsets |
+| **Guiding Principles** | SOLID, DRY, Clean Code, Thread Safety | CAP Theorem, PACELC, High Availability, SLA | Zero-copy, Sequential I/O, Page Cache, DMA |
+| **Primary Output** | Extensible, thread-safe code + UML diagrams | Component architecture + Data schemas + Capacity math | End-to-end wire protocol & storage engine specs |
+| **Target Audience** | SDE-1, SDE-2, SDE-3 | SDE-2, SDE-3, Staff / Principal Engineers | Systems Engineers, Infrastructure & Platform Engineers |
+| **Direct Link** | 📖 [LLD Coursework](low-level-design/README.md) | 📖 [HLD Coursework](high-level-design/README.md) | 📖 [Deep Applications](deep-applications/README.md) |
+
+---
+
+## ⚡ Deep Applications: Bridging LLD and HLD
+
+While **HLD** treats middleware like Kafka or RabbitMQ as black-box architectural blocks and **LLD** focuses on in-memory class design, **Deep Applications** bridges both by building complex distributed software from first principles:
+
+* **[AMQP 0-9-1 Coursework](deep-applications/amqp-0-9-1/syllabus.md)** (Modules 1–9): Derives the AMQP wire protocol, framing model, exchange-queue routing, channel multiplexing, and publisher confirmations.
+* **[Kafka Coursework](deep-applications/kafka/syllabus.md)** (Modules 1–18): Derives the partitioned commit log, zero-copy socket I/O, leader/follower replication, consumer groups, idempotent producers, and transactional processing.
 
 ---
 
@@ -48,15 +79,18 @@ system-design/
 
 ```mermaid
 gantt
-    title Complete System Design Study Roadmap (LLD + HLD)
+    title Complete System Design Study Roadmap
     dateFormat  X
     axisFormat Month %s
     section LLD Track
-    OOP Foundations & SOLID Principles :active, 1, 1
-    GoF Design Patterns & UML          : 2, 2
-    Concurrency & Machine Coding Cases : 3, 3
+    OOP & SOLID Foundations            :active, 1, 2
+    GoF Patterns & UML Modeling        : 2, 3
+    Concurrency & Machine Coding Cases : 3, 4
     section HLD Track
-    Networking, Caching & DB Engines   : 4, 4
-    Distributed Theory & Message Queues: 5, 5
-    Distributed Case Studies & Mocks   : 6, 6
+    Networking, Caching & Storage      : 4, 5
+    Distributed Theory & Event Streams : 5, 6
+    Distributed Architecture Mocks     : 6, 7
+    section Deep Applications
+    AMQP 0-9-1 Protocol & Broker       : 7, 8
+    Kafka Log Engine & Protocol        : 8, 9
 ```
