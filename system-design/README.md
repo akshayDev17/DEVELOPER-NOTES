@@ -80,17 +80,17 @@ While **HLD** treats middleware like Kafka or RabbitMQ as black-box architectura
 ```mermaid
 gantt
     title Complete System Design Study Roadmap
-    dateFormat  X
-    axisFormat Month %s
+    dateFormat YYYY-MM-DD
+    axisFormat Month %m
     section LLD Track
-    OOP & SOLID Foundations            :active, 1, 2
-    GoF Patterns & UML Modeling        : 2, 3
-    Concurrency & Machine Coding Cases : 3, 4
+    OOP & SOLID Foundations            :active, 2026-01-01, 2026-02-01
+    GoF Patterns & UML Modeling        : 2026-02-01, 2026-03-01
+    Concurrency & Machine Coding Cases : 2026-03-01, 2026-04-01
     section HLD Track
-    Networking, Caching & Storage      : 4, 5
-    Distributed Theory & Event Streams : 5, 6
-    Distributed Architecture Mocks     : 6, 7
+    Networking, Caching & Storage      : 2026-04-01, 2026-05-01
+    Distributed Theory & Event Streams : 2026-05-01, 2026-06-01
+    Distributed Architecture Mocks     : 2026-06-01, 2026-07-01
     section Deep Applications
-    AMQP 0-9-1 Protocol & Broker       : 7, 8
-    Kafka Log Engine & Protocol        : 8, 9
+    AMQP 0-9-1 Protocol & Broker       : 2026-07-01, 2026-08-01
+    Kafka Log Engine & Protocol        : 2026-08-01, 2026-09-01
 ```
