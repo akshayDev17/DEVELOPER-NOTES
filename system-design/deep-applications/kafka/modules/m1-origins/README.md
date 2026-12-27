@@ -28,6 +28,8 @@
   - the assumption under all of it: **a message is a unit of work** — it is done once, by one worker, and then it is forgotten
   - for commands ("send this receipt", "charge this card", "resize this image") that assumption is exactly right
 
+![AMQP 0-9-1 Baseline Message Broker Architecture](initial-state-amqp-broker.jpg)
+
 ## 2. Where the broker strains: the nature of activity data
   - a large social site records what its users *do*: every page view, search, click, ad impression, profile visit — plus its own operational exhaust (service logs, metrics)
     - this is where the log-centric architecture came from: LinkedIn encountered this exact challenge when scaling activity streams (Kreps, Narkhede, Rao, *"Kafka: a Distributed Messaging System for Log Processing"*, NetDB 2011)
