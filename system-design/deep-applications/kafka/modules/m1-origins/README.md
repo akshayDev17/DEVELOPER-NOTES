@@ -48,9 +48,6 @@
 
 ## 3. Doubt 1 — the broker already does fan-out, so why not bind one queue per reader?
   - the engineer's immediate reach: a fanout exchange `page-views`, three bound queues (`feed`, `abuse`, `search`), one consumer pool per queue — exactly [AMQP 0-9-1 M6 §4 The Mechanism of Routing](../../../amqp-0-9-1/modules/m6-routing/README.md#4-the-mechanism-of-routing--how-a-message-moves-from-exchange-to-queue)
-
-![AMQP Broker Straining Under Activity Data (200,000 events/sec)](section2-amqp-straining-cream.jpg)
-
   - **walk 200,000 events/second through it:**
     - <a id="problem-copies-per-reader"></a>**every reader multiplies the broker's work.**
       - the broker appends a reference to the message into every bound queue, without copying the payload ([AMQP 0-9-1 M6 §4 The Mechanism of Routing](../../../amqp-0-9-1/modules/m6-routing/README.md#4-the-mechanism-of-routing--how-a-message-moves-from-exchange-to-queue)), and each queue keeps its own entry, its own position, its own ready/unacked state for that message. 
@@ -79,6 +76,8 @@
         2. It forced companies to operate **two separate infrastructure stacks** (AMQP for real-time messaging + Hadoop/S3 for historical batch analytics).
         3. Real-time apps used AMQP queues while ML apps used Hadoop files, splitting data paradigms and forcing duplicate pipelines.
   - **in short:** the broker's core assumption — *a message is work, done once, then forgotten* — is the exact opposite of this workload's shape: *a fact, used many times, by readers who arrive and progress independently*
+
+![AMQP Broker Straining Under Activity Data (200,000 events/sec)](section2-amqp-straining-cream.jpg)
 
 ## 4. Doubt 2 — then stop deleting: keep every event and let each reader remember how far it got
   - this one sentence turns out to redesign everything. Follow its consequences one at a time.
