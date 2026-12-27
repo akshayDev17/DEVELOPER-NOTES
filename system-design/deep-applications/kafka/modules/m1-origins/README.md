@@ -215,50 +215,52 @@ We replace the queue engine model entirely with a **Log Engine** built on these 
         - **Broker B (Leader of `view-counts-1`):** Host for partition 1 of `view-counts` (the processed output total-views stream). Receives the output count from the worker, appends it as an uncommitted batch (`PID=101, epoch=1`) to `view-counts-1.log` on disk, and replicates it.
         - **Broker C (Leader of `__consumer_offsets-17`):** Host for partition 17 of `__consumer_offsets` (the internal position log). Receives the offset commit record `(group="count-app", partition=3, offset=1041)`, appends it as an uncommitted batch to `__consumer_offsets-17.log` on disk, and replicates it.
       - **Happy Path (Commit):** Processor calls `endTransaction(COMMIT)`. The Coordinator writes a `COMMIT` marker to its log and appends `COMMIT` control batches to `view-counts-1` and `__consumer_offsets-17`. Readers of `view-counts-1` (such as a front-end client displaying page view counts) configured with `isolation.level = read_committed` see `COMMIT` and deliver `count = 4501` to the app.
-        <details>
-        <summary>Click to view on-disk log file layout for the Happy Path (Commit)</summary>
 
-        ```text
-        Inside view-counts-1.log (Output Data Log File):
-        Offset | Batch Type      | Transaction Header         | Data Payload / Action
-        ───────┼─────────────────┼────────────────────────────┼─────────────────────────────────────────────────
-        0..99  | [Data Batch]    | non-transactional          | (old committed counts: 4498, 4499, 4500)
-        100    | [Data Batch]    | PID=101, epoch=1           | count = 4501  ◄── [UNCOMMITTED: Held in RAM by reader]
-        101    | [CONTROL BATCH] | PID=101, CONTROL = COMMIT  | ◄── [COMMIT MARKER: Reader releases offset 100 to App!]
+      <details>
+      <summary>Click to view on-disk log file layout for the Happy Path (Commit)</summary>
 
-        Inside __consumer_offsets-17.log (Position Log File):
-        Offset | Batch Type      | Transaction Header         | Data Payload / Action
-        ───────┼─────────────────┼────────────────────────────┼─────────────────────────────────────────────────
-        0..49  | [Data Batch]    | non-transactional          | (old committed position: page-views-3 -> offset 1040)
-        50     | [Data Batch]    | PID=101, epoch=1           | page-views-3 -> offset 1041  ◄── [UNCOMMITTED]
-        51     | [CONTROL BATCH] | PID=101, CONTROL = COMMIT  | ◄── [COMMIT MARKER: Position 1041 is officially active!]
-        ```
+      ```text
+      Inside view-counts-1.log (Output Data Log File):
+      Offset | Batch Type      | Transaction Header         | Data Payload / Action
+      ───────┼─────────────────┼────────────────────────────┼─────────────────────────────────────────────────
+      0..99  | [Data Batch]    | non-transactional          | (old committed counts: 4498, 4499, 4500)
+      100    | [Data Batch]    | PID=101, epoch=1           | count = 4501  ◄── [UNCOMMITTED: Held in RAM by reader]
+      101    | [CONTROL BATCH] | PID=101, CONTROL = COMMIT  | ◄── [COMMIT MARKER: Reader releases offset 100 to App!]
 
-        </details>
+      Inside __consumer_offsets-17.log (Position Log File):
+      Offset | Batch Type      | Transaction Header         | Data Payload / Action
+      ───────┼─────────────────┼────────────────────────────┼─────────────────────────────────────────────────
+      0..49  | [Data Batch]    | non-transactional          | (old committed position: page-views-3 -> offset 1040)
+      50     | [Data Batch]    | PID=101, epoch=1           | page-views-3 -> offset 1041  ◄── [UNCOMMITTED]
+      51     | [CONTROL BATCH] | PID=101, CONTROL = COMMIT  | ◄── [COMMIT MARKER: Position 1041 is officially active!]
+      ```
+
+      </details>
 
 ![Transactional 2PC Happy Path (Commit Worked Example)](section6b1-happy-path-commit-cream.jpg)
 
       - **Sad Path (Crash / Abort):** Processor crashes mid-way (or calls `abortTransaction()`). The Coordinator times out and appends `ABORT` control batches to `view-counts-1` and `__consumer_offsets-17`. `read_committed` readers see `ABORT` and silently discard uncommitted counts, while the offset commit is rolled back so a restarted processor resumes cleanly from offset 1041 without duplicate counts or skipped messages.
-        <details>
-        <summary>Click to view on-disk log file layout for the Sad Path (Crash / Abort)</summary>
 
-        ```text
-        Inside view-counts-1.log (Output Data Log File):
-        Offset | Batch Type      | Transaction Header         | Data Payload / Action
-        ───────┼─────────────────┼────────────────────────────┼─────────────────────────────────────────────────
-        0..99  | [Data Batch]    | non-transactional          | (old committed counts: 4498, 4499, 4500)
-        100    | [Data Batch]    | PID=101, epoch=1           | count = 4501  ◄── [UNCOMMITTED: Held in RAM by reader]
-        101    | [CONTROL BATCH] | PID=101, CONTROL = ABORT   | ◄── [ABORT MARKER: Reader DISCARDS offset 100 from RAM!]
+      <details>
+      <summary>Click to view on-disk log file layout for the Sad Path (Crash / Abort)</summary>
 
-        Inside __consumer_offsets-17.log (Position Log File):
-        Offset | Batch Type      | Transaction Header         | Data Payload / Action
-        ───────┼─────────────────┼────────────────────────────┼─────────────────────────────────────────────────
-        0..49  | [Data Batch]    | non-transactional          | (old committed position: page-views-3 -> offset 1040)
-        50     | [Data Batch]    | PID=101, epoch=1           | page-views-3 -> offset 1041  ◄── [UNCOMMITTED]
-        51     | [CONTROL BATCH] | PID=101, CONTROL = ABORT   | ◄── [ABORT MARKER: Offset 50 discarded! Active stays 1040]
-        ```
+      ```text
+      Inside view-counts-1.log (Output Data Log File):
+      Offset | Batch Type      | Transaction Header         | Data Payload / Action
+      ───────┼─────────────────┼────────────────────────────┼─────────────────────────────────────────────────
+      0..99  | [Data Batch]    | non-transactional          | (old committed counts: 4498, 4499, 4500)
+      100    | [Data Batch]    | PID=101, epoch=1           | count = 4501  ◄── [UNCOMMITTED: Held in RAM by reader]
+      101    | [CONTROL BATCH] | PID=101, CONTROL = ABORT   | ◄── [ABORT MARKER: Reader DISCARDS offset 100 from RAM!]
 
-        </details>
+      Inside __consumer_offsets-17.log (Position Log File):
+      Offset | Batch Type      | Transaction Header         | Data Payload / Action
+      ───────┼─────────────────┼────────────────────────────┼─────────────────────────────────────────────────
+      0..49  | [Data Batch]    | non-transactional          | (old committed position: page-views-3 -> offset 1040)
+      50     | [Data Batch]    | PID=101, epoch=1           | page-views-3 -> offset 1041  ◄── [UNCOMMITTED]
+      51     | [CONTROL BATCH] | PID=101, CONTROL = ABORT   | ◄── [ABORT MARKER: Offset 50 discarded! Active stays 1040]
+      ```
+
+      </details>
 
 ![Transactional 2PC Sad Path (Abort & Rollback Worked Example)](section6b2-sad-path-abort-cream.jpg)
 
