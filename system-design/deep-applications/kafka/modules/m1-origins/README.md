@@ -235,6 +235,9 @@ We replace the queue engine model entirely with a **Log Engine** built on these 
         ```
 
         </details>
+
+![Transactional 2PC Happy Path (Commit Worked Example)](section6b1-happy-path-commit-cream.jpg)
+
       - **Sad Path (Crash / Abort):** Processor crashes mid-way (or calls `abortTransaction()`). The Coordinator times out and appends `ABORT` control batches to `view-counts-1` and `__consumer_offsets-17`. `read_committed` readers see `ABORT` and silently discard uncommitted counts, while the offset commit is rolled back so a restarted processor resumes cleanly from offset 1041 without duplicate counts or skipped messages.
         <details>
         <summary>Click to view on-disk log file layout for the Sad Path (Crash / Abort)</summary>
@@ -257,7 +260,7 @@ We replace the queue engine model entirely with a **Log Engine** built on these 
 
         </details>
 
-![Transactional 2PC & On-Disk Log File Layout](section6b-transactional-2pc-log-layout-cream.jpg)
+![Transactional 2PC Sad Path (Abort & Rollback Worked Example)](section6b2-sad-path-abort-cream.jpg)
 
 ## 7. Conclusion from Doubt 3 — a single log engine becomes a distributed system
   - **topics split into partitions; order per partition; the producer picks the partition by key** — solves [the hot log](#problem-hot-log)
