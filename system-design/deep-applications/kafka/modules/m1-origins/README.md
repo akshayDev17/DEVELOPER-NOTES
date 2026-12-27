@@ -267,8 +267,6 @@ Offset | Batch Type      | Transaction Header         | Data Payload / Action
 
 ![Transactional 2PC Sad Path (Abort & Rollback Worked Example)](section6b2-sad-path-abort-cream.jpg)
 
-![Transactional 2PC Sad Path (Abort & Rollback Worked Example)](section6b2-sad-path-abort-cream.jpg)
-
 ## 7. Conclusion from Doubt 3 — a single log engine becomes a distributed system
   - **topics split into partitions; order per partition; the producer picks the partition by key** — solves [the hot log](#problem-hot-log)
   - **consumer groups that own whole partitions, a coordinator that divides them, and stored group positions** — solves [sharing reads without per-message claims](#problem-sharing-reads)
