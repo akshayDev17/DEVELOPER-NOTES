@@ -133,6 +133,8 @@
     - and producers send events in **batches**, so a batch can be compressed as a unit and stays compressed on disk and on the wire — [M7 The record batch](../m7-record-batch/README.md) is that format, the *record batch*
   - **"why not just a database table, then?"** — AMQP 0-9-1 Origins (Doubt 2) rejected SQL for a queue because of the *claim*: an atomic update per message, contended by every worker. A log has no claim and no update at all — only appends and range reads by position. A relational table would charge for row updates, secondary indexes, per-row locks and MVCC versions that a log never uses; and finding "offset 1042" needs no B-tree — a small, sparse index from offset to file position is enough.
 
+![Single-Machine Log Engine Architecture](section4-single-machine-log-engine-cream.jpg)
+
 <a id="conclusion-doubt-2"></a>
 ## 5. Conclusion from Doubt 2 — the workload needs a log engine, not a queue engine
 
@@ -150,6 +152,8 @@ We replace the queue engine model entirely with a **Log Engine** built on these 
   - **retention by time or size (and compaction), not by consumption** — deleting old files, not individual messages; replay and late readers come free
   - **one binary format shared by producer, disk and reader, written in compressed batches** — no re-encoding, zero-copy reads
   - **This is the log engine.**
+
+![Queue Engine vs Log Engine Architectural Comparison](section5-queue-vs-log-comparison-cream.jpg)
 
 ## 6. Doubt 3 — one log on one machine: what happens when it is too hot, too big, or the machine dies?
   - <a id="problem-hot-log"></a>**too hot or too big for one machine.**
@@ -177,6 +181,9 @@ We replace the queue engine model entirely with a **Log Engine** built on these 
     - **new questions this raises, with no answer yet inside the log engine:**
       - who decides which instance owns which partition — and who notices when an instance dies, or a new one starts, and **re-divides** them? → something must coordinate each group: a **group coordinator** ([M9 §5 Sharing partitions in a group](../m9-consuming/README.md#5-sharing-partitions-in-a-group--the-classic-group-protocol))
       - when partition 7 moves from a dead instance to a live one, where does the new owner start? → the group's positions must be **stored somewhere durable** ([M9 §8 Remembering how far the group got](../m9-consuming/README.md#8-remembering-how-far-the-group-got--offsetcommit-and-offsetfetch))
+
+![Topic Partitioning & Consumer Group Partition Ownership](section6a-partitioning-consumer-groups-cream.jpg)
+
   - <a id="problem-machine-death"></a>**when a broker server holding a partition dies.** Its disk is gone, and with it every event in that partition that no one has read.
     - the fix: keep **copies (replicas)** of each partition on other machines
     - which copy takes writes? Exactly the reasoning of AMQP 0-9-1 Origins (Doubt 3): an ordered line can have only **one writer**, or two machines each assign "offset 1042" to different events. So each partition has one **leader** that accepts all appends, and **followers** that copy it
@@ -250,6 +257,8 @@ We replace the queue engine model entirely with a **Log Engine** built on these 
 
         </details>
 
+![Transactional 2PC & On-Disk Log File Layout](section6b-transactional-2pc-log-layout-cream.jpg)
+
 ## 7. Conclusion from Doubt 3 — a single log engine becomes a distributed system
   - **topics split into partitions; order per partition; the producer picks the partition by key** — solves [the hot log](#problem-hot-log)
   - **consumer groups that own whole partitions, a coordinator that divides them, and stored group positions** — solves [sharing reads without per-message claims](#problem-sharing-reads)
@@ -258,6 +267,8 @@ We replace the queue engine model entirely with a **Log Engine** built on these 
   - **producer ids and per-partition sequence numbers** — solves [duplicate appends on retry](#problem-retry-duplicates)
   - **transactions across partitions, with aborted data hidden from careful readers** — solves [writes that must happen together](#problem-atomic-writes)
   - **This is Apache Kafka — a distributed, partitioned, replicated commit log. The language its clients and brokers speak over TCP is the Kafka protocol.**
+
+![The Distributed Partitioned Replicated Commit Log Summary](section7-distributed-commit-log-summary-cream.jpg)
 
 ## 8. The architecture we just uncovered — assembling the puzzle
   ```text
@@ -279,6 +290,8 @@ We replace the queue engine model entirely with a **Log Engine** built on these 
                 view-counts-1 = Partition 1 of output stream topic "view-counts"
                 __offsets-17  = Partition 17 of internal position topic "__consumer_offsets"
   ```
+
+![Kafka Cluster Architecture - Assembling the Puzzle](section8-cluster-architecture-assembly-cream.jpg)
 
 ### 8.1 Brokers host many topics
 
