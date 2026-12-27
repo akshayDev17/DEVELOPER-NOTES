@@ -279,25 +279,6 @@ Offset | Batch Type      | Transaction Header         | Data Payload / Action
 ![The Distributed Partitioned Replicated Commit Log Summary](section7-distributed-commit-log-summary-cream.jpg)
 
 ## 8. The architecture we just uncovered — assembling the puzzle
-  ```text
-   PRODUCERS                             KAFKA CLUSTER                                     CONSUMER GROUPS
-                     ┌──────────────────────────────────────────────────────────┐
-   web server ──┐    │   broker 1             broker 2             broker 3     │      feed-builder (3 instances)
-   (key=user)   │    │ ┌──────────────────┐ ┌──────────────────┐ ┌────────────┐ │       ├─ owns p0, p3, …  offset 1042
-                ├───►│ │ page-views-0   L │ │ page-views-0   F │ │ pv-0     F │ │◄──────┤
-   mobile API ──┘    │ │ view-counts-1  L │ │ view-counts-1  F │ │ pv-1     F │ │ Fetch └─ ...
-                     │ │ __offsets-17   F │ │ __offsets-17   L │ │ __off-17 F │ │
-      Produce ───────│ └────────▲─────────┘ └────────┬─────────┘ └─────┬──────┘ │
-      (to leaders)   │          └── followers Fetch from leader ───────┘        │
-                     │  group coordinator: who owns which partition;            │
-                     │  committed offsets live in __consumer_offsets            │
-                     │  controller quorum (KRaft): leaders, ISR, topics         │
-                     └──────────────────────────────────────────────────────────┘
-                L = leader replica, F = follower replica
-                page-views-0  = Partition 0 of input stream topic "page-views"
-                view-counts-1 = Partition 1 of output stream topic "view-counts"
-                __offsets-17  = Partition 17 of internal position topic "__consumer_offsets"
-  ```
 
 ![Kafka Cluster Architecture - Assembling the Puzzle](section8-cluster-architecture-assembly-cream.jpg)
 
