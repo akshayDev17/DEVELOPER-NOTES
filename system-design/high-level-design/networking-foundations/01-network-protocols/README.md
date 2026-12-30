@@ -6,7 +6,7 @@
 > **Cross-cutting threads:** Failure modes · Tradeoff ledger
 > **Domain spine:** The concert-ticketing platform's **event page** (read-heavy, mobile-heavy), with **seat inventory**, **orders**, **payments**, **notifications** and **search** behind it. The on-sale morning is the stress case.
 > **Prerequisites:** basic networking vocabulary (IP address, packet, request and response). This is the first module; the course overview is the [HLD root README](../../README.md).
-> **Runnable code:** two Go demos (standard library only). From this module's folder: `cd code && go run ./tcp-vs-udp` and `cd code && go run ./http-evolution`.
+> **Runnable code:** three Go demos (standard library only). From this module's folder: `cd code`, then `go run ./tcp-vs-udp`, `go run ./socket-from-scratch` (macOS or Linux) and `go run ./http-evolution`.
 
 Part of [Phase 0 · Networking foundations](../README.md). The next module, [HLD 2 · Communication Paradigms](../02-communication-paradigms/README.md), builds REST, gRPC and Protocol Buffers, WebSockets, SSE and polling on top of what this one settles.
 
@@ -19,15 +19,16 @@ Part of [Phase 0 · Networking foundations](../README.md). The next module, [HLD
 3. [TCP](#2-tcp)
 4. [TCP congestion control](#3-tcp-congestion-control)
 5. [UDP](#4-udp)
-6. [HTTP/1.1](#5-http11)
-7. [HTTP/2](#6-http2)
-8. [QUIC and HTTP/3](#7-quic-and-http3)
-9. [Head-of-line blocking: which layer, which version](#8-head-of-line-blocking-which-layer-which-version)
-10. [Failure modes](#failure-modes)
-11. [Worked example: the on-sale morning](#worked-example-the-on-sale-morning)
-12. [Design exercise](#design-exercise)
-13. [Where the literature disagrees](#where-the-literature-disagrees)
-14. [Sources](#sources)
+6. [Sockets: how a program uses TCP and UDP](#5-sockets-how-a-program-uses-tcp-and-udp)
+7. [HTTP/1.1](#6-http11)
+8. [HTTP/2](#7-http2)
+9. [QUIC and HTTP/3](#8-quic-and-http3)
+10. [Head-of-line blocking: which layer, which version](#9-head-of-line-blocking-which-layer-which-version)
+11. [Failure modes](#failure-modes)
+12. [Worked example: the on-sale morning](#worked-example-the-on-sale-morning)
+13. [Design exercise](#design-exercise)
+14. [Where the literature disagrees](#where-the-literature-disagrees)
+15. [Sources](#sources)
 
 *Failure codes F1 to F10 are this course's own list, named in the [Failure modes](#failure-modes) section, and listed under Unsupported.*
 
@@ -41,7 +42,7 @@ At 10:00 the sale opens. Server-side dashboards stay green: the event-page servi
 
 The engineers who built the migration are puzzled. HTTP/2 multiplexes, so one slow response cannot hold up the others; that was the whole point. They are right about that, and it is not the problem. The phones sit on a lossy link. Every request from a phone shares one TCP connection, so when one segment is lost, TCP holds back every byte that arrived after the gap until the lost segment is retransmitted. The seat-map call is a victim of an image that happened to be in flight at the same moment. In the load test there was no loss, so the stall never appeared.
 
-The next morning the team enables HTTP/3, expecting the fix. A share of clients sit behind networks that drop UDP, so, in this incident, their browsers fall back to HTTP/2 over TCP (section 7 describes the fallback). The dashboard says "HTTP/3 enabled", the complaints from those users do not change, and nothing alerts.
+The next morning the team enables HTTP/3, expecting the fix. A share of clients sit behind networks that drop UDP, so, in this incident, their browsers fall back to HTTP/2 over TCP (section 8 describes the fallback). The dashboard says "HTTP/3 enabled", the complaints from those users do not change, and nothing alerts.
 
 *The incident is invented for the spine; its numbers are illustrations, not measurements.*
 
@@ -184,7 +185,7 @@ Linear increase plus a multiplicative cut is what the paper calls "additive incr
 
 And the congestion-control obligation does not disappear: "If an application or protocol chooses not to use a congestion-controlled transport protocol, it SHOULD control the rate at which it sends UDP datagrams" (`rfc8085udpusage`). Applications that exchange only a few UDP datagrams with a destination "SHOULD still control their transmission behavior by not sending on average more than one UDP datagram per RTT to a destination" (`rfc8085udpusage`).
 
-| | TCP | UDP | QUIC (section 7) |
+| | TCP | UDP | QUIC (section 8) |
 | :--- | :--- | :--- | :--- |
 | Connection setup | three-way handshake (`rfc9293tcp`) | none (`rfc768udp`) | combined transport and TLS 1.3 handshake (`rfc9000quic`) |
 | Delivery | reliable, in order (`rfc9293tcp`) | not guaranteed, may duplicate or reorder (`rfc768udp`, `rfc8085udpusage`) | reliable per stream (`rfc9000quic`) |
@@ -202,7 +203,608 @@ And the congestion-control obligation does not disappear: "If an application or 
 
 ---
 
-## 5. HTTP/1.1
+## 5. Sockets: how a program uses TCP and UDP
+
+**Your code never builds a TCP segment. So how does it ask for one to be sent?** Through a socket.
+
+* **Where this fits**
+  * Sections 2 to 4: what the transports promise.
+  * This section: how a program uses them.
+* **A socket is not a layer**
+  * It is the interface between the application layer and the transport layer.
+    * The program hands bytes to the kernel through it, and takes bytes from it.
+  * In OSI terms (layer numbers):
+
+  ![The socket drawn as the interface between two groups of OSI layers. Above it are layer 7 application, 6 presentation and 5 session, which are your program. Below it are layer 4 transport (TCP or UDP) and layer 3 network (IP), which run in the kernel.](diagrams/socket-layers.png)
+
+
+  * **Why people still say "layer 4"**
+    * Behind a TCP socket the kernel keeps TCP's state: buffers, sequence numbers, timers.
+  * **Not every socket uses TCP or UDP**
+    * A Unix domain socket joins two processes on one machine, without TCP or IP.
+* **How to read it**
+  * It starts with a picture and ends with one thread serving many clients.
+  * Each step goes one level deeper.
+    * Later steps add detail to the picture. They do not replace it.
+    * So you can stop after any step.
+
+| Step | Question it answers |
+| :--- | :--- |
+| [1](#step-1-the-picture) | What is a socket, in one picture? |
+| [2](#step-2-one-conversation) | Which calls make one conversation happen? |
+| [3](#step-3-many-clients-one-port) | How do many clients share one server port? |
+| [4](#step-4-what-is-inside-a-socket) | What does the kernel hold behind a socket? |
+| [5](#step-5-bytes-have-no-edges) | Where does one message end? |
+| [6](#step-6-closing) | How does a conversation end? |
+| [7](#step-7-waiting-for-many-clients) | How does one server wait for thousands of clients? |
+| [8](#step-8-build-it-from-scratch) | Can I see all of it run? |
+
+### Step 1: the picture
+
+Think of a phone call between two offices:
+
+* **The telephone network** is TCP.
+  * It carries the call.
+  * Nobody in the office touches it.
+* **The handset on the desk** is the socket.
+  * It is the only thing people pick up.
+  * Each side has its own.
+    * So **one connection has two sockets**.
+* **The person talking** is your process.
+
+![A phone and a server. In each, the socket sits on the line between the program and the kernel; TCP segments travel between the two kernels.](diagrams/socket-step1-picture.png)
+
+* **What a socket is**
+  * The doorway between a program and the kernel's L4 protocols.
+    * **Not a protocol.**
+    * **Not an OSI layer.**
+  * TCP segments travel on the wire. A socket never does (our reading of the sources below).
+    * One family of sockets skips the network entirely (see the end of this section).
+* **One word, two meanings**
+  * **An address** (RFC 9293)
+    * "the concatenation of an Internet Address with a TCP port" (`rfc9293tcp`)
+    * Section 1 used this one: "a pair of sockets".
+  * **An object** (the operating system)
+    * `socket()` "creates an endpoint for communication and returns a file descriptor that refers to that endpoint" (`manpages2026socket`).
+      * A *file descriptor* is just a number your program uses to name the object.
+      * Step 4 opens it up.
+  * **From here on**
+    * "socket" = the object
+    * "address" = IP plus port
+
+### Step 2: one conversation
+
+The two sides make different calls, because one waits and the other calls:
+
+| Call | Who | In the phone picture | What it does |
+| :--- | :--- | :--- | :--- |
+| `socket` | both | get a handset | creates the endpoint (`manpages2026socket`) |
+| `bind` | server | get a known number | assigns a local address to the socket (`manpages2026bind`) |
+| `listen` | server | switch the ringer on | marks it as a socket "used to accept incoming connection requests" (`manpages2026listen`) |
+| `connect` | client | dial | attempts a connection to the given address (`manpages2026connect`) |
+| `accept` | server | pick up | takes the first waiting connection and returns **a new socket** for it (`manpages2026accept`) |
+| `send` / `recv` | both | talk and hear | move bytes; on a connected socket, `write` and `read` do the same job |
+| `close` | both | hang up | gives the descriptor back (`manpages2026close`); the kernel then normally sends a FIN, "no more data from me" (step 6) |
+
+* **How to read the animation**
+  * It runs the table's calls in order, in a loop.
+    * 1/14 is the start.
+    * 14/14 is the end.
+  * Each program is shown as its list of calls.
+    * **Green**: the call is running.
+    * **Blue with dots**: the call is waiting.
+    * **Tick**: the call has returned.
+  * The line from a call leads to the socket it is made on.
+    * The server's `recv`, `send` and `close` are on the right.
+      * They use the new socket, not the listening one.
+
+![Animation of the call table in order. The server calls socket, bind (port 7000), listen, and waits in accept. The phone app then calls socket and connect; SYN, SYN-ACK and ACK travel between the two kernels, and the connection enters the server's queue. accept wakes and returns a new socket. The question "A1 free?" and the answer "yes" pass through that socket. The phone closes and its kernel sends FIN; the server's recv returns 0 bytes and the server closes too. The listening socket stays open and accept waits again.](diagrams/socket-step2-calls.gif)
+
+The same order as text (`accept` first waits, then returns when the handshake is done):
+
+```text
+server:  socket → bind → listen → accept ······ returns → recv → send → recv = 0 → close → accept again
+phone:                       socket → connect → send ─────────→ recv → close
+```
+
+* **Who answers the SYN? The kernel, not your program.**
+  * Finished handshakes wait in a queue.
+    * `accept` collects them from there.
+    * The **backlog**, the second argument of `listen`, sets the queue's length.
+      * On Linux: "the queue length for completely established sockets waiting to be accepted" (`manpages2026listen`).
+    * Queue full? One of two things happens to a new client (`manpages2026listen`):
+      * it may be refused;
+      * its request may be ignored, so that it retries.
+  * So a client can be connected before the server's code calls `accept` (derived).
+    * In the animation the server was already waiting in `accept`. It does not have to be.
+    * "It connects" therefore does not prove that the application is healthy.
+
+### Step 3: many clients, one port
+
+* **What `accept` does**
+  * It "creates a new connected socket".
+  * The original one "is unaffected by this call" (`manpages2026accept`).
+* **So a server has two kinds of socket**
+  * **One listening socket**
+    * It only produces connections.
+    * It never carries data.
+  * **One connected socket per client**
+    * It carries that client's bytes.
+* **Example: 100 clients connected**
+  * The server holds 101 sockets: 1 listening + 100 connected.
+  * All of them use the same server port.
+    * The kernel tells them apart by the full pair of addresses (section 1):
+
+| Socket | Server address | Client address |
+| :--- | :--- | :--- |
+| listening | 10.0.0.9:7000 | any |
+| connected, phone A | 10.0.0.9:7000 | 203.0.113.5:50111 |
+| connected, phone B | 10.0.0.9:7000 | 203.0.113.8:50111 |
+| connected, phone A, second connection | 10.0.0.9:7000 | 203.0.113.5:50112 |
+
+*Addresses are illustrative. Phones A and B share a client port without a clash, because their IPs differ.*
+
+* **Where the client's port comes from**
+  * The client did not call `bind`.
+    * So when `connect` runs, Linux binds the socket "to a random free port or to a usable shared port" (`manpages2026ip`).
+  * Such a port is called **ephemeral**.
+    * IANA sets aside 49152 to 65535 for this use (`rfc6335ports`).
+      * 65535 − 49152 + 1 = 16,384 ports.
+      * 65536 == 16 bits, 49152 = 0 to (1 << 15 - 1) , and (1 << 15 to (1 << 15 + 1 << 14 - 1))
+    * An operating system may use a different range.
+      * Linux does by default.
+* **The UDP version is shorter**
+  * Ask for `SOCK_DGRAM` instead of `SOCK_STREAM`.
+    * You get "connectionless, unreliable messages of a fixed maximum length" (`manpages2026socket`).
+  * There is no `listen` and no `accept`.
+  * One UDP socket can receive from every client.
+    * Each datagram arrives with its sender's address.
+  * `connect` on a UDP socket sends no handshake. It only fixes two things (`manpages2026connect`):
+    * the default destination;
+    * the one address you will receive from.
+
+![Animation in 14 numbered steps. The server calls socket and bind, skips listen and accept, and waits in recvfrom. Phone A sends its question without a handshake; the server receives it with phone A's address and replies to that address. Phone B calls connect, which sends nothing and only makes its socket ignore other senders. Phone B's first question is lost and nobody resends it, so its program asks again and gets its answer from the same server socket.](diagrams/socket-step3-udp.gif)
+
+* **How to read the animation**
+  * 1/14 is the start, 14/14 is the end.
+  * Green: running. Blue: waiting.
+* **Two new calls**
+  * `sendto` = `send` + the destination address (`manpages2026send`)
+  * `recvfrom` = `recv` + the sender's address (`manpages2026recv`)
+* **Why the two phones use different calls**
+  * Phone A has not called `connect`.
+    * So it names the server in each `sendto`.
+  * Phone B has called `connect`.
+    * So plain `send` and `recv` are enough.
+
+### Step 4: what is inside a socket
+
+Take any process that uses a socket: a browser, nginx, the seat server.
+
+* **The process holds only a small number that stands for the socket**
+  * That number is the **file descriptor**.
+    * `open(2)` describes it as "a small, nonnegative integer that is an index to an entry in the process's table of open file descriptors" (`manpages2026open`).
+    * `socket` returns one too.
+* **The kernel holds the real object**
+  * For TCP it includes two buffers:
+    * a send buffer;
+    * a receive buffer.
+
+![Animation in 13 numbered steps. File descriptor 5 in the process names a socket in the kernel. recv waits on an empty receive buffer until a segment arrives, then copies its bytes out. send copies bytes into the send buffer and returns before anything is sent; the kernel keeps its copy until the ACK. When the peer has no room, two more sends fill the buffer and the third waits, until the peer reads again and an ACK frees space.](diagrams/socket-step4-inside.gif)
+
+* **How to read the animation**
+  * 1/13 is the start, 13/13 is the end.
+  * Green: running. Blue: waiting.
+  * Each buffer is drawn with 10 bytes.
+    * Real ones are far larger.
+  * **Peer** = the other end of the connection, here the phone.
+    * The network only carries its packets.
+* **What "room 0" means**
+  * **Room** = free bytes in the phone's receive buffer.
+    * The phone's kernel reports it with each ACK.
+    * Its real name: the advertised window, `rwnd` (`rfc5681congestion`).
+  * **"ACK, room 0"** says two things:
+    * ACK: your 5 bytes arrived.
+    * room 0: my buffer is now full.
+      * It had room for 5 bytes.
+      * `OK A1` took all 5.
+      * The phone's program has not called `recv` yet, so they are still there.
+  * **While the room is 0**
+    * The server's kernel holds the data back.
+    * Nothing is wrong with the network or the connection.
+      * The phone's program is slow.
+  * **"room 5"**
+    * The phone's program called `recv`, which emptied the buffer.
+    * The server's kernel can send 5 more bytes.
+
+Three behaviours follow from the animation:
+
+* **A successful send means "copied", not "delivered"**
+  * `send` returns the number of bytes sent.
+    * But "no indication of failure to deliver is implicit in a send()" (`manpages2026send`).
+  * Must the seat server know that the client got the reply?
+    * Then the client has to say so in a message of its own.
+* **A full send buffer stops the sender**
+  * When the data does not fit, `send` does one of two things:
+    * it "normally blocks" (`manpages2026send`);
+    * it takes only part of the data.
+      * So check the returned count and send the rest.
+  * This is how **backpressure** works (derived):
+    1. The peer's program stops reading.
+    2. Its receive buffer fills.
+    3. Its advertised window shrinks (`rwnd`, section 3).
+    4. Your send buffer fills.
+    5. Your `send` waits.
+       * A slow reader has slowed the sender down.
+       * TCP sockets give you this for free.
+* **An empty receive buffer stops the reader**
+  * `recv` waits for something to arrive.
+    * Step 7 deals with that wait.
+
+One more behaviour, not in the animation:
+
+* **Small writes may be held back** (the Nagle algorithm)
+  * When: earlier data has no ACK yet, and the new piece is small.
+  * Why: to avoid sending many tiny packets.
+  * It is the kernel's default. `TCP_NODELAY` turns it off.
+    * Segments are then "sent as soon as possible, even if there is only a small amount of data" (`manpages2026tcp`).
+
+### Step 5: bytes have no edges
+
+This one causes real bugs.
+
+* **The rule** (section 2): TCP is a byte stream with no message boundaries.
+* **With a socket you can watch it happen**
+  * The client writes three messages.
+  * The server reads twice.
+  * This is real output of the demo.
+    * The demo waits until all 21 bytes have arrived before the first read.
+
+```text
+client wrote 3 times: ["HOLD A1" "HOLD A2" "HOLD A3"]
+server read 1, buffer of 10: "HOLD A1HOL"
+server read 2, buffer of 100: "D A2HOLD A3"
+```
+
+* **Nothing went wrong in TCP**
+  * Nothing was lost or reordered.
+  * TCP never promised that one write equals one read.
+    * `recv` returns "any data available, up to the requested amount, rather than waiting for receipt of the full amount requested" (`manpages2026recv`).
+* **Why the bug passes on a laptop and appears in production**
+  * The cut depends on timing.
+    * With other timing you could see `HOLD A1` alone, or any other cut.
+* **The fix is framing**
+  * The application marks where each message ends.
+  * There are two common ways:
+
+| Way | Example | Cost |
+| :--- | :--- | :--- |
+| **Length first** | `00 00 00 07` (4 bytes, most significant first) then `HOLD A1` | the size must be known before sending; the reader must cap it, or a bad prefix can demand gigabytes |
+| **Delimiter** | `HOLD A1\n` | the delimiter must not appear inside the message, or must be escaped |
+
+* **Reading a length-prefixed message**
+  1. Get exactly 4 bytes.
+  2. Decode the length.
+  3. Get exactly that many bytes.
+     * "Exactly" needs a loop.
+       * Each `recv` may return less than asked.
+* **How does the reader know which bytes are the length?**
+  * By position. Nothing inside a byte says "I am a length".
+    * Both sides agreed on the rule beforehand: 4 bytes of length, then that many bytes of message, then repeat.
+  * TCP keeps the count correct.
+    * Bytes arrive in order, with none missing.
+    * So the reader counts from the first byte of the connection.
+* **Example: `HOLD A1`, then `HOLD A2`**
+
+  ```text
+  byte     1  2  3  4    5 ... 11    12 13 14 15    16 ... 22
+          00 00 00 07    HOLD A1     00 00 00 07    HOLD A2
+          length = 7     message     length = 7     message
+  ```
+
+  1. Read bytes 1 to 4: the length is 7.
+  2. Read bytes 5 to 11: the message is `HOLD A1`.
+     * The reader is expecting a message here, so it never tries to read `HOLD` as a length.
+  3. Read bytes 12 to 15: the length is 7 again.
+  4. Read bytes 16 to 22: the message is `HOLD A2`.
+* **What if a packet is lost on the way?** Same example, now with sequence numbers.
+  * In Step 3, phone B's UDP datagram was lost and its program had to ask again.
+  * TCP packets are lost too. The difference: the kernels notice and repair it (section 2).
+    * **Sequence number (`seq`)**: every byte has a number. A segment carries the number of its first byte.
+    * **ACK number**: the next byte the receiver is waiting for. "ACK 1005" = "I have everything up to 1004".
+  * **Setup** (illustrative)
+    * The first data byte is number 1001. So `seq` = 1000 + the byte position above.
+      * Real connections start from a hard-to-guess number, not 1000.
+    * The sender's kernel cuts the 22 bytes into three segments. It could cut them anywhere.
+
+  | Segment | `seq` | Bytes | Carries | On the wire |
+  | :--- | :--- | :--- | :--- | :--- |
+  | 1 | 1001 | 1001 to 1004 | `00 00 00 07` | arrives |
+  | 2 | 1005 | 1005 to 1011 | `HOLD A1` | **lost** |
+  | 3 | 1012 | 1012 to 1022 | `00 00 00 07` `HOLD A2` | arrives |
+
+  1. Segment 1 arrives.
+     * The receiver's kernel replies ACK 1005.
+     * The program's `recv` returns 4 bytes: the length is 7. It calls `recv` for the message and waits.
+  2. Segment 2 is lost. Nobody knows yet.
+     * The sender's kernel still has a copy: it keeps every byte until it is ACKed.
+  3. Segment 3 arrives with `seq` 1012, but the kernel is waiting for 1005.
+     * So it knows that 1005 to 1011 are missing: 7 bytes.
+     * It holds 1012 to 1022 and does **not** give them to the program.
+       * Otherwise the program would read `00 00 00 07 48 4F 4C` as its 7-byte message.
+     * It sends ACK 1005 again: a duplicate ACK.
+  4. The sender's kernel sends segment 2 again: the same `seq` 1005, the same 7 bytes.
+     * Three duplicate ACKs would trigger this early. Here there is only one.
+     * So it waits for its timer: at least 1 second under the RFC 6298 floor (`rfc6298rto`).
+  5. Segment 2 arrives and the gap is filled.
+     * The kernel now has everything up to 1022, so it replies ACK 1023.
+       * One ACK covers both segments.
+       * The sender's kernel can now delete its copies.
+     * The program's `recv` returns `HOLD A1`. Then it reads the next length and `HOLD A2`.
+  * **What the program saw:** a pause. Never a gap.
+  * **What if the ACK is lost, not the data?**
+    * The sender's timer fires and it sends bytes the receiver already has.
+    * Their `seq` is below the number the receiver is waiting for, so it drops the copy and ACKs again.
+    * So the program never gets the same bytes twice.
+  * **What if the resends never get through?**
+    * TCP gives up and closes the connection (section 2).
+    * A message can be cut short, but bytes never go missing from the middle.
+![Animation in 14 numbered steps. A phone sends 22 bytes in three segments with sequence numbers 1001, 1005 and 1012, and its kernel keeps a copy of each. Segment 1 arrives and is ACKed with 1005. Segment 2 is lost. Segment 3 arrives and the server's kernel holds it without giving it to the program. The server repeats ACK 1005, the phone's timer fires and it resends segment 2. The gap is filled, the program gets HOLD A1 and HOLD A2, and ACK 1023 lets the phone delete its copies. A second run loses that ACK, so the phone resends and the server drops the duplicate. A third run loses every resend, and TCP closes the connection.](diagrams/socket-step5-loss.gif)
+
+* **How to read the animation**
+  * 1/14 is the start, 14/14 is the end.
+  * 11/14 onward are two other ways it could have gone.
+* **When can it mistake `HOLD A1` for a length?** Only when the sender breaks the rule.
+  * **The sender forgets the length**
+    * The reader takes `HOLD` (`48 4F 4C 44`) as the length: 1,213,156,420 bytes, about 1.2 GB.
+    * This is why the reader must cap the length.
+  * **The sender writes 6 instead of 7**
+    * The reader gets `HOLD A` as the message.
+    * The leftover `1` becomes the first byte of the next length: `31 00 00 00` = 822,083,584.
+    * Every read after that is shifted too.
+  * TCP cannot notice either mistake.
+    * It delivered exactly the bytes it was given.
+    * Sequence numbers count bytes. They do not know which bytes are a length.
+    * AMQP adds a check for this: a fixed byte `CE` after every payload. If it is not there, the receiver closes the connection ([AMQP M2](../../../deep-applications/amqp-0-9-1/modules/m2-framing/README.md#4-catching-drift--add-a-frame-end-marker)).
+* **Who solves it how**
+  * AMQP puts a type and a channel first, then the length ([AMQP M2](../../../deep-applications/amqp-0-9-1/modules/m2-framing/README.md)).
+  * Kafka puts the length first ([Kafka M2](../../../deep-applications/kafka/modules/m2-framing/README.md)).
+  * WebSocket frames solve the same problem for browsers ([HLD 2](../02-communication-paradigms/README.md#4-websockets)).
+
+### Step 6: closing
+
+* **The normal ending: the reader sees zero**
+  * `close` or `shutdown` on one side sends a FIN.
+  * On the other side, `recv` returns 0.
+    * That is the "end-of-file" return, after the peer has "performed an orderly shutdown" (`manpages2026recv`).
+    * Zero bytes means "finished", not "nothing yet".
+* **The abrupt ending: an error**
+  * The peer resets the connection with a RST segment.
+    * Example: its program died with unread data.
+  * `recv` then fails with an error instead of returning 0.
+* **You can hang up one direction**
+  * `shutdown` with `SHUT_WR` says "I have no more to send" (`manpages2026shutdown`).
+    * You can still receive.
+* **A vanished peer sends nothing**
+  * Example: the phone loses signal.
+    * No FIN arrives.
+    * An idle connection looks healthy.
+  * TCP keep-alive is a weak answer:
+    * it is sent only if `SO_KEEPALIVE` is enabled;
+    * on Linux the first probe waits for 7,200 seconds of idleness by default (`manpages2026tcp`).
+  * That is why protocols add their own heartbeat (the "why" is our inference).
+    * Example: WebSocket's Ping.
+
+![Animation in 13 numbered steps showing four ways a connection ends. The phone closes, sends FIN, and the server's recv returns 0. The phone shuts down only its sending side and still receives the reply. The phone's program dies with unread data, its kernel sends RST, and the server's recv fails with an error. The phone loses signal, the server hears nothing, a keep-alive probe goes out only after 7,200 seconds, and a protocol heartbeat that gets no answer lets the server close.](diagrams/socket-step6-ending.gif)
+
+* **The side that closes first waits in TIME-WAIT**
+  * A normal close is four segments (`rfc9293tcp`): FIN, ACK, FIN, ACK.
+    * The side that closed first sends the last ACK, so it is the one that waits.
+  * It waits for two reasons (`rfc9293tcp`):
+    * "to be sure the remote TCP peer received the acknowledgment of its connection termination request";
+    * "to avoid new connections being impacted by delayed segments from previous connections".
+  * Reason 1 in practice: the last ACK is lost.
+    * The other side sends its FIN again.
+    * The waiting side ACKs it and restarts the 2 MSL timer (`rfc9293tcp`).
+  * The wait lasts 2 MSL.
+    * MSL = maximum segment lifetime.
+      * It is the longest a stray segment is assumed to survive in the network.
+      * Section 4 used 2 minutes for it.
+
+![Animation in 11 numbered steps about TIME-WAIT. The phone closes first: FIN, ACK, the server's FIN, and the phone's last ACK, after which the phone waits for 2 MSL. In a second run the last ACK is lost, the server sends FIN again and the phone ACKs it again. In a third run an old segment arrives during the wait and is thrown away; without the wait, a new connection on the same ports could take it as its own data.](diagrams/socket-step6-timewait.gif)
+
+For a first reading, that is enough. In practice TIME-WAIT shows up in two places:
+
+* **Place 1: restarting a server that closed a connection first**
+  * What you see: "address already in use" after a quick restart.
+    * The address "is unavailable for some time after closing, unless the SO_REUSEADDR flag has been set" (`manpages2026ip`).
+  * The usual fix: set `SO_REUSEADDR` before `bind`, on **every** start.
+    * We ran the demo with the flag set only on the restarted server:
+      * on Linux it still failed, because the old server had not set it;
+      * on macOS it was enough.
+* **Place 2: a client that opens a new connection per request**
+  * Assume all of these:
+    * one client IP calls one server address;
+    * the client closes first every time;
+    * the system never reuses a port that is in TIME-WAIT.
+  * Each connection then locks one of the 16,384 ephemeral ports for 2 MSL.
+    * MSL = 2 minutes, so 2 MSL = 240 s.
+      * At most 16,384 / 240 ≈ **68 new connections per second** (derived).
+    * Systems use shorter waits. The Mac used for the demo reports an MSL of 15 s, so 2 MSL = 30 s.
+      * It uses the IANA range: 16,384 / 30 ≈ 546 per second.
+  * The remedy is the same either way: **reuse connections** with a pool.
+
+### Step 7: waiting for many clients
+
+* **The problem**
+  * At 10:00 the seat server has thousands of phones connected.
+    * Most of them are silent at any moment.
+  * By default `accept` and `recv` **block**.
+    * The calling thread sleeps until something arrives.
+      * A *thread* is one line of execution inside the process, with its own stack.
+
+Three designs follow. Each fixes the one before.
+
+* **Design A: one client at a time**
+  * Accept, read, answer, repeat.
+  * The flaw: the first phone connects and says nothing.
+    * The thread sleeps in `recv`.
+    * Everybody behind that phone waits.
+* **Design B: one thread per client**
+  * The gain: a silent phone blocks only its own thread.
+    * The code stays simple.
+    * For a modest number of clients this is a good answer.
+  * The cost: one stack per client.
+    * Kegel's *The C10K problem* calls a 2 MB stack "not an uncommon default value" (`kegel2014c10k`).
+    * 10,000 clients × 2 MB = 20 GB of address space (derived).
+      * That is reserved, not all of it used.
+* **Design C: one thread, many clients**
+  * Turn the question around.
+    * Do not ask each socket "do you have data?" and sleep on the answer.
+    * Ask the kernel: **"here are all my sockets; wake me when any of them is ready."**
+  * How:
+    1. Make every socket **non-blocking**.
+       * A call that would have to wait now fails at once with `EAGAIN` (`manpages2026accept`, `manpages2026send`).
+    2. Register the sockets with the kernel.
+       * Linux: `epoll`, which keeps two lists (`manpages2026epoll`).
+         * *Interest list*: what you watch.
+         * *Ready list*: what has something for you.
+       * BSD systems: `kqueue` (`kegel2014c10k`). macOS has it too.
+    3. Loop: wait, handle only the ready sockets, wait again.
+       * This is an **event loop**.
+
+![Animation in 23 numbered steps of one thread's event loop, drawn as a chart with a moving dot beside the sockets and buffers. The thread sleeps in wait. Phones A and B connect and are accepted. Half of phone A's request arrives, is stored in A's buffer, and the thread sleeps again. Phone B's two requests arrive together and both are answered, the second after looking at the buffer again. The rest of A's request arrives and is answered. Phone A hangs up, the socket is closed, and the thread sleeps again.](diagrams/socket-step7-loop.gif)
+
+* **How to read the animation**
+  * 1/23 is the start, 23/23 is the end.
+  * Green box: where the thread is now.
+  * Every path ends back at "wait".
+
+Here is the loop on two phones:
+
+* Phone A sends its request in two pieces.
+* Phone B sends two requests at once.
+
+| Wake-up | Ready | Read | A's buffer after | B's buffer after | Replies |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | listening socket | (accepts A and B) | empty | empty | none |
+| 2 | A | first half of A1 | half of A1 | empty | none |
+| 3 | B | B1 and B2 together | half of A1 | empty | B1, B2 |
+| 4 | A | second half of A1 | empty | empty | A1 |
+
+* **What to notice**
+  * Phone B never waited for phone A.
+  * Wake-up 3 brought two frames, and the loop must handle both.
+    * The kernel reports only bytes that wait in *its* buffer.
+    * It knows nothing about a frame left over in yours.
+* **The price of design C**
+  * **You do the bookkeeping**
+    * A blocked thread remembers where it was.
+    * An event loop must store each client's half-received message itself.
+  * **Half-sent replies need the same**
+    * A non-blocking `send` may take only part of a reply, or fail with `EAGAIN`.
+    * So a production loop does two things:
+      * it keeps the rest;
+      * it asks to be woken when that socket is *writable*.
+    * The chart and the demo leave this out.
+      * The demo's replies are tiny.
+  * **One slow handler stalls every client**
+    * There is only one thread.
+
+| | A: one at a time | B: thread per client | C: event loop |
+| :--- | :--- | :--- | :--- |
+| A silent client blocks | everybody | only itself | nobody |
+| Cost of an idle client | (cannot have one) | a thread and its stack | a socket and a small buffer |
+| Code | simplest | simple | you keep the state |
+| A slow handler blocks | everybody | only itself | everybody on that loop |
+
+* **Older calls, on Linux**
+  * `select` can watch only descriptors below 1024.
+    * Its own manual page says modern applications should use `poll` or `epoll` instead (`manpages2026select`).
+  * `epoll` "scales well to large numbers of watched file descriptors" (`manpages2026epoll`).
+* **Go looks like B and runs like C**
+  * Looks like B: you write one blocking goroutine per client.
+  * Runs like C: the runtime parks the goroutine and uses `epoll` or `kqueue` underneath.
+  * This is general knowledge with no fetched source here (listed under Unsupported).
+
+### Step 8: build it from scratch
+
+* **What it is:** the seat server on raw system calls.
+  * It does not use Go's `net` package.
+* **What is real:** it opens **real sockets** on your machine's loopback address.
+  * This module's other two demos only simulate a network.
+
+```bash
+cd code && go run ./socket-from-scratch
+```
+
+| Stage | What you see | Step |
+| :--- | :--- | :--- |
+| 1 | the two address pairs mirror each other, and `accept` returns a new descriptor | 2, 3 |
+| 2 | three writes come out of two reads | 5 |
+| 3 | a 4-byte length prefix restores the messages | 5 |
+| 4 | design A: a client silent for 300 ms makes the next client wait at least 300 ms | 7 |
+| 5 | design B: the same two clients, no wait | 7 |
+| 6 | design C: the same again on one thread, then 100 clients open at once | 7 |
+| 7 | a restarted server gets "address already in use", then succeeds with `SO_REUSEADDR` | 6 |
+
+* **Read the files in this order**
+  1. [`calls.go`](code/socket-from-scratch/calls.go): each system call and the framing loop
+  2. [`stages.go`](code/socket-from-scratch/stages.go): the seven stages
+  3. [`eventloop.go`](code/socket-from-scratch/eventloop.go): design C
+  4. The poller for your system
+     * [`poller_linux.go`](code/socket-from-scratch/poller_linux.go)
+     * [`poller_darwin.go`](code/socket-from-scratch/poller_darwin.go)
+* **Try it yourself**
+  * **A bigger crowd**
+    * Raise `crowd` in stage 6 to 5,000.
+    * Before you run it, count the descriptors the process will need.
+      * Both ends of every connection live in it.
+    * It ran for us. If it fails for you, compare your count with the hard limit, `ulimit -Hn`.
+      * Go raises its own soft limit up to that hard limit.
+  * **Your own TIME-WAIT**
+    * In stage 7, leave out `SO_REUSEADDR`.
+    * Retry the `bind` once a second until it succeeds.
+      * That time is your system's TIME-WAIT.
+* **Where "from scratch" stops:** at the system-call line
+  * Below it: the kernel's TCP does the handshake and retransmission of section 2.
+  * Above it: how to structure a larger event-driven or threaded server is a low-level design topic.
+    * [LLD · WebSocket server](../../../low-level-design/problem-solutions/websocket.md)
+    * [concurrency](../../../low-level-design/concurrency/01-thread-fundamentals/README.md)
+
+### Rules people get wrong
+
+* **"A WebSocket is the kind of socket a browser uses."**
+  * A socket is an operating-system object.
+  * WebSocket is an L7 protocol.
+    * It is normally carried over a TCP socket.
+  * A browser loading a plain web page uses sockets and no WebSocket.
+* **"A server needs a new port for each client."**
+  * Every accepted socket shares the server's port.
+    * The client's address tells them apart (`manpages2026accept`, `rfc9293tcp`).
+* **"A server can hold only 65,535 connections."**
+  * A port number has 16 bits.
+    * So that is a ceiling for one client IP talking to one server address, where only the client port varies.
+    * The ephemeral range makes it lower in practice.
+  * Across many clients the limits are descriptors and memory (derived from the pair-of-sockets rule).
+* **"One `send` is one `recv`."**
+  * Not on TCP: frame your messages.
+  * UDP does keep message boundaries.
+    * But a datagram may still be lost (`manpages2026recv`).
+* **"`send` succeeded, so they got it."**
+  * The kernel only took a copy (`manpages2026send`).
+* **"Sockets are only for networks."**
+  * Unix domain sockets (`AF_UNIX`) connect "processes on the same machine efficiently" (`manpages2026unix`).
+    * They can be named by a file path instead of a port.
+
+> **Tradeoff (the ledger entry):** one event loop for many clients
+>
+> * **Costs:** explicit per-client state, and no handler may block.
+> * **Accepted when:** most connections are idle. An idle client then costs a socket and a buffer instead of a thread.
+
+---
+
+## 6. HTTP/1.1
 
 * **One request in flight per connection, by default.** HTTP/1.1 "defaults to the use of 'persistent connections', allowing multiple requests and responses to be carried over a single connection" (`rfc9112http11`). Persistence saves the TCP (and TLS) setup per request; it is not concurrency. That clients send one request at a time on a persistent connection is the module's default reading (inference): the quoted text does not state a one-at-a-time default.
 * **Pipelining sends requests early but returns responses in order.** A client "MAY 'pipeline' its requests (i.e., send multiple requests without waiting for each response)", but the server "MUST send the corresponding responses in the same order that the requests were received" (`rfc9112http11`). A slow first response therefore delays every response behind it: HOL blocking at the HTTP layer. RFC 9113 says pipelining "only partially addressed request concurrency and still suffers from application-layer head-of-line blocking" and that "HTTP/1.0 and HTTP/1.1 clients use multiple connections to a server to make concurrent requests" (`rfc9113http2`).
@@ -218,7 +820,7 @@ And the congestion-control obligation does not disappear: "If an application or 
 
 ---
 
-## 6. HTTP/2
+## 7. HTTP/2
 
 * **Same semantics, new framing.** HTTP/2 keeps HTTP semantics and changes how messages travel: "binary message framing" and a "stream", defined as "an independent, bidirectional sequence of frames exchanged between the client and server within an HTTP/2 connection". A single connection can hold many concurrently open streams, with either endpoint interleaving frames from multiple streams (`rfc9113http2`).
 * **One connection per host and port pair.** Clients "SHOULD NOT open more than one HTTP/2 connection to a given host and port pair" (`rfc9113http2`). That is what makes a single lost segment matter: every stream rides it.
@@ -246,7 +848,7 @@ flowchart LR
 
 ---
 
-## 7. QUIC and HTTP/3
+## 8. QUIC and HTTP/3
 
 **QUIC in one paragraph.** QUIC is a transport that runs in UDP datagrams. It provides streams (ordered byte sequences, bidirectional or unidirectional, with credit-based limits on stream creation and data), reliable delivery, congestion control, a handshake that combines transport and TLS 1.3 negotiation, and connection identifiers that let a connection move between network paths (`rfc9000quic`). Its loss detection and congestion control are specified in RFC 9002 (`rfc9002quicrecovery`) and its TLS use in RFC 9001 (`rfc9001quictls`).
 
@@ -292,7 +894,7 @@ sequenceDiagram
 
 ---
 
-## 8. Head-of-line blocking: which layer, which version
+## 9. Head-of-line blocking: which layer, which version
 
 The same two words describe four different mechanisms. Settle which one you mean before arguing about versions.
 
@@ -326,9 +928,9 @@ The F-codes are this course's own list (see the Unsupported section). This modul
 | **F3** retry storm | senders that retransmit into a congested path make it worse; TCP doubles its retransmission timer on each timeout (RFC 6298 section 5.5), UDP applications must back off themselves | `rfc8085udpusage`, `rfc6298rto` | rely on congestion control; give UDP applications the same duty |
 | **F4** cascading failure | congestion collapse took a link from 32 Kbps to 40 bps; at the application level a stalled connection stalls all its streams | `jacobson1988revision`, `rfc9113http2` | congestion control; per-request timeouts above the transport |
 | **F7** duplicate or lost message | UDP duplicates and late copies; 0-RTT and TCP Fast Open replay | `rfc8085udpusage`, `rfc9001quictls`, `rfc7413tfo` | keep state-changing requests out of early data; make handlers idempotent (see [HLD 13](../../asynchronous-processing/02-delivery-semantics/README.md)) |
-| **F8** unbounded growth | HTTP/2 stream limit is unbounded until set; receivers buffer out-of-order data up to the flow-control limit; every connection costs the server memory | `rfc9113http2`, `rfc9000quic`, `rfc9112http11` | set `SETTINGS_MAX_CONCURRENT_STREAMS`; cap connections per client |
-| **F9** time and clock assumptions | retransmission timers (1 s floor), 2-minute delayed-duplicate window, TIME-WAIT (the state the closing side holds after the close) of 2 MSL (MSL is 2 minutes in RFC 8085, so 4 minutes; the 2-minute robustness target of section 4 is separate) | `rfc6298rto`, `rfc8085udpusage`, `rfc9293tcp` | treat timers as the cost of a tail loss; do not assume a lost segment is repaired in one RTT |
-| **F10** silent failure | UDP drops are not reported; HTTP/3 falls back to TCP without telling the user; TCP informs the application at R1, before R2 (SHOULD) | `rfc768udp`, `rfc9114http3`, `rfc9293tcp` | record the negotiated protocol per request and alert on the HTTP/3 share |
+| **F8** unbounded growth | HTTP/2 stream limit is unbounded until set; receivers buffer out-of-order data up to the flow-control limit; every connection costs the server memory and a file descriptor, and a thread too in a thread-per-client server (section 5) | `rfc9113http2`, `rfc9000quic`, `rfc9112http11`, `kegel2014c10k` | set `SETTINGS_MAX_CONCURRENT_STREAMS`; cap connections per client; cap the announced length of a frame |
+| **F9** time and clock assumptions | retransmission timers (1 s floor), 2-minute delayed-duplicate window, TIME-WAIT (the state the closing side holds after the close) of 2 MSL (MSL is 2 minutes in RFC 8085, so 4 minutes; the 2-minute robustness target of section 4 is separate), which also holds ports after a close (section 5) | `rfc6298rto`, `rfc8085udpusage`, `rfc9293tcp` | treat timers as the cost of a tail loss; do not assume a lost segment is repaired in one RTT; reuse connections instead of opening one per request |
+| **F10** silent failure | UDP drops are not reported; HTTP/3 falls back to TCP without telling the user; TCP informs the application at R1, before R2 (SHOULD); a successful `send` says nothing about delivery, and a vanished peer leaves an idle socket looking healthy (section 5) | `rfc768udp`, `rfc9114http3`, `rfc9293tcp`, `manpages2026send` | acknowledge in the application protocol and add a heartbeat; record the negotiated protocol per request and alert on the HTTP/3 share |
 
 F2 (hot spot), F5 (split brain) and F6 (stale or lost write) do not arise at this layer in a way this module's sources support; they belong to later modules.
 
@@ -386,7 +988,7 @@ The 200,000-byte seat map is 200,000 / 1,460 = 137 segments (rounded up; derived
 
 > **Tradeoff (the ledger entry):** Keeping all state-changing calls out of early data costs one round trip on those calls (rows 1 vs 2 and 3 vs 4 of table A, 80 ms at RTT 80 ms); accepted because a replayed order or payment is worse than 80 ms.
 
-> **Tradeoff (the ledger entry):** Orders on HTTP/2 over TCP take the shared-fate stall of section 6 on a lost segment: about one RTT with three segments behind the loss, and the RFC 6298 floor with fewer (section B). Accepted because the order path needs complete, in-order delivery; this module does not measure loss on the paths order requests take (assumption: low loss on service paths; if order requests come over the lossy phone path of the opening, the stall is not rare there, and this module does not measure it).
+> **Tradeoff (the ledger entry):** Orders on HTTP/2 over TCP take the shared-fate stall of section 7 on a lost segment: about one RTT with three segments behind the loss, and the RFC 6298 floor with fewer (section B). Accepted because the order path needs complete, in-order delivery; this module does not measure loss on the paths order requests take (assumption: low loss on service paths; if order requests come over the lossy phone path of the opening, the stall is not rare there, and this module does not measure it).
 
 ### E. What the demos print
 
@@ -407,11 +1009,11 @@ Run from this folder: `cd code && go run ./tcp-vs-udp` and `cd code && go run ./
 | HTTP/2, one TCP connection | 5 | 3.67 | 3 (requests 3, 4, 5) |
 | HTTP/3, independent streams | 5 | 1.67 | 0 |
 
-Mean completion is the sum of finish times over 6: 37/6 = 6.17, 22/6 = 3.67, 10/6 = 1.67 (derived from the printed finish times, which are: HTTP/1.1 1, 2, 7, 8, 9, 10; HTTP/2 1, 1, 5, 5, 5, 5; HTTP/3 1, 1, 5, 1, 1, 1 for requests 0 to 5). In the HTTP/2 model the freeze starts at t=1, when stream 2's packet is lost; requests 0 and 1 finish at t=1, as the freeze begins, and requests 2 to 5 finish at t=5. In the serial column a later request waits for earlier responses on the same connection: that queue has the shape of (a), which section 8 assigns to pipelining, and the demo does not separate the two. The comparison is against serial HTTP/1.1, not parallel HTTP/1.1 connections; with parallel connections a loss stalls one request, not every request on a connection. The demo also runs six requests where the worked example has 30, so its numbers show the mechanisms, not the page. What the model leaves out: **pipelining and extra connections for HTTP/1.1** (RFC 9112 allows pipelining, with responses in order, and clients open several connections), **packets** (the HTTP/2 freeze and the 4 extra units are scripted, and requests 0 and 1 are hard-coded to finish at t=1), and **shared packets in QUIC** (the HTTP/3 timeline assumes no lost packet carries data of two streams, which `rfc9000quic` says is not guaranteed). Treat the demo as a picture of (a) and (b) from section 8, not as a measurement.
+Mean completion is the sum of finish times over 6: 37/6 = 6.17, 22/6 = 3.67, 10/6 = 1.67 (derived from the printed finish times, which are: HTTP/1.1 1, 2, 7, 8, 9, 10; HTTP/2 1, 1, 5, 5, 5, 5; HTTP/3 1, 1, 5, 1, 1, 1 for requests 0 to 5). In the HTTP/2 model the freeze starts at t=1, when stream 2's packet is lost; requests 0 and 1 finish at t=1, as the freeze begins, and requests 2 to 5 finish at t=5. In the serial column a later request waits for earlier responses on the same connection: that queue has the shape of (a), which section 9 assigns to pipelining, and the demo does not separate the two. The comparison is against serial HTTP/1.1, not parallel HTTP/1.1 connections; with parallel connections a loss stalls one request, not every request on a connection. The demo also runs six requests where the worked example has 30, so its numbers show the mechanisms, not the page. What the model leaves out: **pipelining and extra connections for HTTP/1.1** (RFC 9112 allows pipelining, with responses in order, and clients open several connections), **packets** (the HTTP/2 freeze and the 4 extra units are scripted, and requests 0 and 1 are hard-coded to finish at t=1), and **shared packets in QUIC** (the HTTP/3 timeline assumes no lost packet carries data of two streams, which `rfc9000quic` says is not guaranteed). Treat the demo as a picture of (a) and (b) from section 9, not as a measurement.
 
 The `tcp-vs-udp` summary also prints a "best for" row (banking, web, files, email; video, gaming, DNS, VoIP). Only DNS and RTP-style media have a fetched source (section 4); the rest repeats common use cases and is listed under Unsupported.
 
-**Sections with no demo.** Congestion control (section 3), the QUIC handshake and migration (section 7) and TCP Fast Open have no demo; their numbers in this module come from the arithmetic above.
+**Sections with no demo.** Congestion control (section 3), the QUIC handshake and migration (section 8) and TCP Fast Open have no demo; their numbers in this module come from the arithmetic above.
 
 ---
 
@@ -421,11 +1023,12 @@ The `tcp-vs-udp` summary also prints a "best for" row (banking, web, files, emai
 
 **Task.** Write a one-page ADR (architecture decision record) for the event page and the order endpoint on the next on-sale. Use the module's assumptions: RTT 80 ms, 30 requests per page, 200,000-byte seat map, 1,460-byte segments, initial window of 10 segments.
 
-1. For a first-time mobile visitor, compute the time to the first response byte over HTTP/2 (TCP + TLS 1.3). Then do the same for a returning visitor who already holds an `Alt-Svc` record, over HTTP/3 (QUIC 1-RTT), assuming UDP is reachable (section 7 covers the fallback). State which flights you counted.
+1. For a first-time mobile visitor, compute the time to the first response byte over HTTP/2 (TCP + TLS 1.3). Then do the same for a returning visitor who already holds an `Alt-Svc` record, over HTTP/3 (QUIC 1-RTT), assuming UDP is reachable (section 8 covers the fallback). State which flights you counted.
 2. A segment carrying part of the seat-map response is lost, and only two segments follow it. Estimate the stall on HTTP/2, and say which of the 30 streams wait. Then say what changes on HTTP/3.
 3. The team proposes sending `POST /orders` in 0-RTT to save a round trip. Accept or reject, name the failure it creates (F-code), and give the replacement design.
 4. Ten percent of your mobile traffic sits behind networks that drop UDP. Say what the client does, what the dashboard must show so the failure is not silent, and what you alert on.
 5. Name the one number you would measure on your own traffic before claiming HTTP/3 is better.
+6. The seat-map service holds one mostly idle TCP connection for each of 10,000 phones. Choose design A, B or C from section 5, give the cost that decides it, and name the new risk your choice brings.
 
 <details>
 <summary>Answers</summary>
@@ -435,6 +1038,7 @@ The `tcp-vs-udp` summary also prints a "best for" row (banking, web, files, emai
 3. **Reject.** 0-RTT data can be replayed, and RFC 9001 says it is not suitable for instructions that could cause unwanted effects if replayed. A replayed order is a duplicate order (F7). Replacement: send `POST /orders` after the handshake completes, with an idempotency key. The client repeats the request with the same key only on a deliberate retry, RFC 9110's no-automatic-retry rule applies to a non-idempotent method such as POST, and a key does not change the method, so this design keeps retries deliberate (`rfc9110http`); the server stores the key and returns the original result on a repeat, so a repeat after a lost response creates no second order (our design, owned by HLD 13). Allow early data only for safe reads of the event page.
 4. The client SHOULD fall back to TCP-based HTTP (RFC 9114 section 3.2); users stay served on HTTP/2. The silent-failure risk (F10) is that "HTTP/3 enabled" hides the share that cannot use it. Record the negotiated protocol per request, chart the HTTP/3 share, and alert when the HTTP/3 share falls by more than 5 percentage points in a day (our threshold), or when the p99 page-load time of the fallback group moves away from the HTTP/3 group's (our definition: p99 of real-user page-load time per group).
 5. The p99 page-load time of mobile clients on HTTP/3 versus HTTP/2, under real loss, for the same population. This module cites no measurement, so the claim must come from your data.
+6. **Design C**, one event loop (or one per CPU core). A fails at once: the first silent phone blocks the rest. B works but keeps 10,000 mostly sleeping threads, reserving 20 GB of address space at 2 MB per stack. The new risk is that any blocking or slow handler stalls every phone on that loop, so slow work, such as a database call, must move off it. The process also needs a file-descriptor limit above 10,000.
 
 </details>
 
@@ -455,7 +1059,7 @@ Each entry is a claim that circulates widely, what the primary sources say (quot
   * What this module says: independence holds across streams that share no lost packet; the demo's HTTP/3 timeline assumes that case and says so.
 * **Common claim: HTTP/2 multiplexing removes head-of-line blocking.**
   * What the specification says: "TCP head-of-line blocking is not addressed by this protocol" (`rfc9113http2`).
-  * What this module says: it removes the HTTP-layer form (section 8, row a) only.
+  * What this module says: it removes the HTTP-layer form (section 9, row a) only.
 * **Common claim: 0-RTT / 1-RTT makes the QUIC handshake faster, full stop.**
   * What the specification says: 0-RTT "requires some form of prior communication or configuration", and is "not suitable for carrying instructions that might initiate any action that could cause unwanted effects if replayed" (`rfc9000quic`, `rfc9001quictls`).
   * What this module says: 0-RTT is a latency feature for requests whose replay is harmless; "safe" in RFC 9110 means essentially read-only, and harmless replay is our inference.
@@ -465,6 +1069,10 @@ Each entry is a claim that circulates widely, what the primary sources say (quot
 * **Common claim: UDP datagrams may arrive out of order or be dropped silently.**
   * What the specification says: RFC 8085 says it SHOULD be robust to delayed or duplicate packets within a 2-minute interval (`rfc8085udpusage`).
   * What this module says: the common claim is right about silent drops and reordering, and incomplete: UDP can also duplicate datagrams, and a duplicate can arrive much later (`rfc8085udpusage`).
+* **Common claim: a socket is an IP address plus a port.**
+  * What the specification says: in RFC 9293 it is, "the concatenation of an Internet Address with a TCP port" (`rfc9293tcp`).
+  * What the system-call manual says: `socket()` "creates an endpoint for communication and returns a file descriptor that refers to that endpoint" (`manpages2026socket`), and that endpoint exists before it has any address.
+  * What this module says: both usages are correct in their own setting; section 5 uses the operating system's meaning and says "address" for the other.
 * **Widely cited references.** Older RFCs are still cited.
   * What the specification says: RFC 9293 obsoletes RFC 793 (`rfc9293tcp`), and RFC 9113 obsoletes RFC 7540 and RFC 8740 (`rfc9113http2`).
   * What this module says: it cites the current documents.
@@ -495,13 +1103,31 @@ Each entry is a claim that circulates widely, what the primary sources say (quot
 - [RFC 9114: HTTP/3](https://www.rfc-editor.org/info/rfc9114) — M. Bishop, Ed. IETF, June 2022. `rfc9114http3` · accessed: 2026-12-10 · owns the HTTP-over-QUIC mapping, discovery, UDP-blocking fallback
 - [RFC 9204: QPACK: Field Compression for HTTP/3](https://www.rfc-editor.org/info/rfc9204) — C. Krasic, M. Bishop, A. Frindell, Ed. IETF, June 2022. `rfc9204qpack` · accessed: 2026-12-10 · owns why HPACK cannot be reused and QPACK's residual HOL
 - [RFC 8446: The Transport Layer Security (TLS) Protocol Version 1.3](https://www.rfc-editor.org/info/rfc8446) — E. Rescorla. IETF, August 2018. `rfc8446tls13` · accessed: 2026-12-10 · owns TLS 1.3 handshake and 0-RTT replay weakness
+- [RFC 6335: IANA Procedures for the Management of the Service Name and Transport Protocol Port Number Registry](https://www.rfc-editor.org/info/rfc6335) — M. Cotton, L. Eggert, J. Touch, M. Westerlund, S. Cheshire. IETF (BCP 165), August 2011. `rfc6335ports` · accessed: 2026-12-29 · owns the port ranges, including the dynamic range 49152 to 65535
 
 ### (b) Official product documentation
 
-None cited. HTTP and transport behaviour here is owned by the RFCs above.
+HTTP and transport behaviour is owned by the RFCs above. The socket calls of section 5 are documented here for Linux; other systems differ in details.
+
+- [socket(2)](https://man7.org/linux/man-pages/man2/socket.2.html) — Linux man-pages project contributors. Linux man-pages 6.20. `manpages2026socket` · accessed: 2026-12-29 · owns socket types and what `socket()` returns
+- [bind(2)](https://man7.org/linux/man-pages/man2/bind.2.html) — Linux man-pages project contributors. Linux man-pages 6.20. `manpages2026bind` · accessed: 2026-12-29 · owns assigning a local address
+- [listen(2)](https://man7.org/linux/man-pages/man2/listen.2.html) — Linux man-pages project contributors. Linux man-pages 6.20. `manpages2026listen` · accessed: 2026-12-29 · owns the passive socket and the backlog queue
+- [connect(2)](https://man7.org/linux/man-pages/man2/connect.2.html) — Linux man-pages project contributors. Linux man-pages 6.20. `manpages2026connect` · accessed: 2026-12-29 · owns connection start, and what `connect` means for datagram sockets
+- [accept(2)](https://man7.org/linux/man-pages/man2/accept.2.html) — Linux man-pages project contributors. Linux man-pages 6.20. `manpages2026accept` · accessed: 2026-12-29 · owns the new connected socket, and blocking against `EAGAIN`
+- [send(2)](https://man7.org/linux/man-pages/man2/send.2.html) — Linux man-pages project contributors. Linux man-pages 6.20. `manpages2026send` · accessed: 2026-12-29 · owns the missing delivery indication and blocking on a full buffer
+- [recv(2)](https://man7.org/linux/man-pages/man2/recv.2.html) — Linux man-pages project contributors. Linux man-pages 6.20. `manpages2026recv` · accessed: 2026-12-29 · owns partial reads and the zero return at end of stream
+- [shutdown(2)](https://man7.org/linux/man-pages/man2/shutdown.2.html) — Linux man-pages project contributors. Linux man-pages 6.20. `manpages2026shutdown` · accessed: 2026-12-29 · owns closing one direction
+- [close(2)](https://man7.org/linux/man-pages/man2/close.2.html) — Linux man-pages project contributors. Linux man-pages 6.20. `manpages2026close` · accessed: 2026-12-29 · owns releasing a descriptor
+- [open(2)](https://man7.org/linux/man-pages/man2/open.2.html) — Linux man-pages project contributors. Linux man-pages 6.20. `manpages2026open` · accessed: 2026-12-29 · owns the definition of a file descriptor
+- [select(2)](https://man7.org/linux/man-pages/man2/select.2.html) — Linux man-pages project contributors. Linux man-pages 6.20. `manpages2026select` · accessed: 2026-12-29 · owns the 1024-descriptor limit and the advice to use poll or epoll
+- [ip(7)](https://man7.org/linux/man-pages/man7/ip.7.html) — Linux man-pages project contributors. Linux man-pages 6.20. `manpages2026ip` · accessed: 2026-12-29 · owns automatic local ports and address reuse after a close
+- [tcp(7)](https://man7.org/linux/man-pages/man7/tcp.7.html) — Linux man-pages project contributors. Linux man-pages 6.20. `manpages2026tcp` · accessed: 2026-12-29 · owns `TCP_NODELAY` and the keep-alive defaults
+- [unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html) — Linux man-pages project contributors. Linux man-pages 6.20. `manpages2026unix` · accessed: 2026-12-29 · owns Unix domain sockets
+- [epoll(7)](https://man7.org/linux/man-pages/man7/epoll.7.html) — Linux man-pages project contributors. Linux man-pages 6.20. `manpages2026epoll` · accessed: 2026-12-29 · owns the interest list, the ready list and scaling
 
 ### (c) Engineering write-ups by the builders
 
+- [The C10K problem](http://www.kegel.com/c10k.html) — Dan Kegel. Personal site, 1999 onward, last updated 5 February 2014 (minor correction 28 May 2019). `kegel2014c10k` · accessed: 2026-12-29 · owns the server I/O strategies, the thread-stack cost and the 10,000-client framing. Its performance remarks describe hardware and kernels of its time.
 - [Remove HTTP/2 Server Push from Chrome](https://developer.chrome.com/blog/removing-push) — Barry Pollard. Chrome for Developers blog, last updated 18 August 2022. `pollard2022pushremoval` · accessed: 2026-12-10 · owns Chrome's announced disabling of HTTP/2 push by default from Chrome 106 and its usage figures
 - [Connection management in HTTP/1.x](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Connection_management_in_HTTP_1.x) — MDN contributors. MDN Web Docs (Mozilla), undated page; the key's year is the access year. `mdndocs2026connections` · accessed: 2026-12-10 · owns the statement that browsers do not enable pipelining by default
 
@@ -519,11 +1145,16 @@ None cited. HTTP and transport behaviour here is owned by the RFCs above.
 * **Low loss on data-centre paths** and every number in the worked example's assumptions block.
 * **Replaying a safe request is harmless**: inferred from RFC 9110's definition of safe methods, not stated there.
 * **A direct performance comparison of HTTP/3 and HTTP/2**: none located; the module makes no such claim.
-* **The four-way split of head-of-line blocking** in section 8 (response order, transport delivery, order within a stream, header-compression state): this module's own taxonomy; the sources name the layers, not these four categories.
+* **The four-way split of head-of-line blocking** in section 9 (response order, transport delivery, order within a stream, header-compression state): this module's own taxonomy; the sources name the layers, not these four categories.
+* **Where a socket sits against the OSI layers** (between application and transport, not a layer of its own): our mapping; neither X.200 nor the man pages state it.
+* **Section 5's phone picture, its eight steps and the A/B/C naming** are ours; so are the 68 and 546 connections-per-second figures, derived from the stated assumptions.
+* **Go's runtime using `epoll` or `kqueue` under blocking-style goroutines**, and **servers commonly setting `SO_REUSEADDR`**, **a RST surfacing as a `recv` error**, **Linux's different default port range** and **Go raising its descriptor limit**: widely known, no source fetched here.
 
 ---
 
 **Verification note:** Status **🟡 written, not fully verified.**
+
+- **Section 5 (sockets) was added on 2026-12-29**, and the later sections were renumbered from 5–8 to 6–9. The rounds listed below ran before that and do not cover it. Its 17 new sources (15 man pages, RFC 6335, the C10K page) were fetched on that date and its quotes checked by script against the saved text. One memory-less verifier round ran on section 5 alone and reported ten substantive findings, mainly that the event-loop chart dropped a second frame, the close path and partial writes; they were fixed, and no further round has run on the fixed text. The socket demo was run on macOS (`kqueue`) and in a Linux container (`epoll`); the Linux run showed that `SO_REUSEADDR` must be set on the old server too.
 
 - **Sources.** 52 files were saved under the task's `src/` folder: RFC texts and RFC Editor pages, X.200, the author-hosted Jacobson PDF text, the Chrome blog, MDN, the HPBN landing page, and a Crossref record. Three saved pages are bot-check pages (the ACM DOI page and two Jacobson/QUIC pages) and are not cited. Every inline citation key in the body has a bibliography entry. The HPBN entry is further reading only and supports no claim.
 - **Survey (step 7): ran.** Quotes and paraphrases were checked by script against the saved text. The survey changed 39 places where a paraphrase had been presented as a quote, and split the Jacobson citation into the DOI record (title, venue, pages) and the author-hosted revision.

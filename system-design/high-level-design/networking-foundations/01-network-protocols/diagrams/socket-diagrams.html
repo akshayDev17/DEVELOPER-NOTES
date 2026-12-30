@@ -1,0 +1,652 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Socket diagrams (section 5)</title>
+<!-- Source of socket-layers.png (#0), socket-step1 (.png), socket-step7-loop.gif, and of socket-step2-calls.gif, socket-step3-udp.gif socket-step4-inside.gif socket-step5-loss.gif, socket-step6-ending.gif (#6a) and socket-step6-timewait.gif (#6b). Open with #1, #2, #3, #4, #5 or #7 (the step number) to see one diagram. -->
+<style>
+  body { margin: 0; background: #F8F4E9; }
+  svg { display: block; font-family: Inter, system-ui, sans-serif; fill: #1F2F4A; }
+</style>
+<body>
+<script>
+const INK = '#1F2F4A', MUTED = '#5A6475', PAPER = '#F8F4E9', CARD = '#FFFDF8', SAND = '#EEE7D6', LINE = '#8E95A3';
+const GREEN = '#17885C', MINT = '#D9F1E4', BLUE = '#D9E2F0';
+
+const text = (x, y, s, { size = 28, weight = 450, fill = INK, anchor = 'middle' } = {}) =>
+  `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}">${s}</text>`;
+const box = (x, y, w, h, { fill = CARD, stroke = INK, r = 14, sw = 2.5, dash = '' } = {}) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-dasharray="${dash}"/>`;
+const path = (d, { stroke = INK, sw = 3, dash = '', end = true, start = false } = {}) => {
+  const head = stroke === GREEN ? 'green' : 'ink';
+  return `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-dasharray="${dash}"
+    ${end ? `marker-end="url(#${head})"` : ''} ${start ? `marker-start="url(#${head})"` : ''}/>`;
+};
+const node = (x, y, w, h, lines, opts = {}) => {
+  const top = y + h / 2 - (lines.length - 1) * 19 + 10;
+  return box(x, y, w, h, opts) + lines.map((l, i) => text(x + w / 2, top + i * 38, l, { weight: 600, ...opts.type })).join('');
+};
+const marker = (id, color) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="15" markerHeight="15"
+  markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${color}"/></marker>`;
+const sheet = (h, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="${h}" viewBox="0 0 1600 ${h}">
+  <defs>${marker('ink', INK)}${marker('green', GREEN)}
+  <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#EDE6D5" stroke-width="1.5"/></pattern></defs>
+  <rect width="1600" height="${h}" fill="${PAPER}"/><rect width="1600" height="${h}" fill="url(#grid)"/>${body}</svg>`;
+
+// Step 1: the socket sits on the line between the program and the kernel.
+function picture() {
+  const side = (x, name, process) =>
+    box(x, 50, 460, 540, { fill: CARD, r: 22 }) +
+    `<path d="M${x + 1.5} 321H${x + 458.5}V568a20 20 0 0 1-20 20H${x + 21.5}a20 20 0 0 1-20-20z" fill="${SAND}"/>` +
+    text(x + 230, 103, name, { size: 32, weight: 700 }) +
+    node(x + 80, 135, 300, 80, [process]) +
+    path(`M${x + 230} 215V276`, { end: false }) +
+    path(`M${x} 321H${x + 460}`, { end: false, stroke: LINE, dash: '10 8' }) +
+    text(x + 24, 306, 'program', { size: 26, fill: MUTED, anchor: 'start' }) +
+    text(x + 24, 353, 'kernel', { size: 26, fill: MUTED, anchor: 'start' }) +
+    node(x + 140, 276, 180, 90, ['socket'], { fill: MINT, stroke: GREEN, sw: 4, r: 45, type: { size: 34, weight: 700, fill: GREEN } }) +
+    path(`M${x + 230} 366V440`, { end: false }) +
+    node(x + 80, 440, 300, 90, ['TCP'], { type: { size: 32 } });
+  const role = (y, s, color = INK) => text(800, y, s, { size: 30, weight: 600, fill: color });
+  return sheet(680,
+    side(60, 'Phone', 'app process') + side(1080, 'Seat-inventory server', 'server process') +
+    text(800, 103, 'in the phone picture', { size: 26, fill: MUTED }) +
+    role(185, 'the person talking') + role(331, 'the handset on each desk', GREEN) +
+    path('M440 485H1160', { start: true, sw: 4 }) +
+    role(460, 'the telephone network') +
+    text(800, 530, 'TCP segments, carried over IP', { size: 28, fill: MUTED }) +
+    text(800, 645, 'One connection, two sockets. Segments cross the wire; a socket never does.', { size: 30, weight: 600 }));
+}
+
+// Steps 2, 3 and 4 are films: conversation(t), datagrams(t) and inside(t) draw the moment t, in seconds. Every position is a function of t alone.
+const SPEEDS = { 2: .72675, 3: .5814, 4: .654075, 5: .5814, '6a': .5814, '6b': .5814, 7: .5814 };   // playback speed of each film: they are written at 1
+const clamp = v => Math.min(1, Math.max(0, v));
+const ease = v => v < .5 ? 4 * v ** 3 : 1 - (2 - 2 * v) ** 3 / 2;
+const land = v => 1 - (1 - v) ** 4;
+const during = (t, from, to, curve = ease) => curve(clamp((t - from) / (to - from)));
+
+function along(points, p) {
+  const legs = points.slice(1).map(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]));
+  let left = p * legs.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < legs.length; i++) {
+    if (left <= legs[i] || i === legs.length - 1) {
+      const f = legs[i] ? left / legs[i] : 0, [x0, y0] = points[i], [x1, y1] = points[i + 1];
+      return [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f];
+    }
+    left -= legs[i];
+  }
+}
+
+const parcel = ([x, y], s, { fill = INK, w = 210, size = 36 } = {}) =>
+  box(x - w / 2, y - 38, w, 76, { fill, stroke: PAPER, sw: 4, r: 12 }) + text(x, y + 13, s, { size, weight: 700, fill: '#FFFDF8' });
+// A thing in flight exists only between its two times.
+const flyAt = t => (from, to, points, draw) => t >= from && t < to ? draw(along(points, during(t, from, to))) : '';
+const ringAt = t => (at, x, y, w, h) => {
+  const p = clamp((t - at) / .55), g = 26 * land(p);
+  return p > 0 && p < 1 ? `<rect x="${x - g}" y="${y - g}" width="${w + 2 * g}" height="${h + 2 * g}" rx="${14 + g}" fill="none" stroke="${GREEN}" stroke-width="${6 * (1 - p)}"/>` : '';
+};
+
+// One call of a program: green while it runs, blue while it waits, ticked when it has returned.
+// spans: [from, to, 'runs', 'waits' or 'timeout'], ...   wire(y) draws the line to the socket the call is made on.
+const callBox = (t, x, y, w, name, spans, wire) => {
+  const now = spans.find(([from, to]) => t >= from && t < to), state = now?.[2], done = !now && t >= spans[0][0];
+  const color = state === 'runs' ? '#FFFDF8' : state || done ? INK : MUTED;
+  return (state && state !== 'timeout' ? path(wire(y + 26), { end: false, stroke: state === 'runs' ? GREEN : LINE, sw: state === 'runs' ? 5 : 3 }) : '') +
+    box(x, y, w, 52, { r: 10, sw: state ? 3.5 : 2, fill: state === 'runs' ? GREEN : state === 'waits' ? BLUE : CARD, stroke: state === 'runs' ? GREEN : state ? INK : LINE }) +
+    text(x + 16, y + 36, name, { size: 29, weight: state ? 700 : 550, fill: color, anchor: 'start' }) +
+    (state === 'waits' ? [0, 1, 2].map(d => `<circle cx="${x + w - 40 + d * 13}" cy="${y + 27}" r="4.5" fill="${INK}" opacity="${.25 + .75 * Math.max(0, Math.sin(t * 4 - d * .9))}"/>`).join('') : '') +
+    (state === 'timeout' ? `<path d="M${x + w - 36} ${y + 17}l18 18m0-18l-18 18" stroke="${INK}" stroke-width="4.5" stroke-linecap="round"/>` : '') +
+    (done ? `<path d="M${x + w - 38} ${y + 27}l8 8 14-17" fill="none" stroke="${GREEN}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>` : '');
+};
+
+// The program: its calls from top to bottom, each wired to the socket it is made on.
+const program = (t, list, x, w, wire) => list.map(([name, ...spans], i) => callBox(t, x, 118 + i * 62, w, name, spans, wire)).join('');
+
+// A machine: the program above the edge, the kernel below it, and the wire at the height of the kernel's TCP or UDP.
+const EDGE = 480, WIRE = 640;
+const machine = (x, w, r) => box(x, 40, w, 775, { r, sw: 4 }) +
+  `<path d="M${x + 2} ${EDGE}H${x + w - 2}V${813 - r}a${r - 2} ${r - 2} 0 0 1-${r - 2} ${r - 2}H${x + r}a${r - 2} ${r - 2} 0 0 1-${r - 2}-${r - 2}z" fill="${SAND}"/>` +
+  path(`M${x} ${EDGE}H${x + w}`, { end: false, stroke: LINE, dash: '10 8' });
+const stack = (t, x, name, hits) => box(x - 75, 592, 150, 96, { sw: 3 }) + text(x, 651, name, { size: 32, weight: 700 }) + hits.map(at => ringAt(t)(at, x - 75, 592, 150, 96)).join('');
+// A socket is visible from its birth to its close, and jumps a little at each change.
+const pillAt = t => (x, w, s, on, born, gone, changes = []) => {
+  if (t < born || t >= gone + .3) return '';
+  const last = [born, ...changes].filter(at => t >= at).at(-1);
+  const grow = t >= gone ? 1 - during(t, gone, gone + .3) : last === born ? .7 + .3 * during(t, born, born + .3, land) : 1 + .1 * Math.sin(Math.PI * clamp((t - last) / .35));
+  return `<g transform="translate(${x} ${EDGE}) scale(${grow})">` + box(-w / 2, -33, w, 66, { r: 33, fill: on ? MINT : CARD, stroke: on ? GREEN : INK, sw: on ? 4 : 3 }) +
+    text(0, 10, s, { weight: 700, fill: on ? GREEN : INK }) + '</g>';
+};
+
+// The numbered caption shows where the loop starts and ends.
+const caption = (t, captions) => {
+  const step = captions.filter(([at]) => t >= at).at(-1);
+  const rise = step[0] ? 14 * (1 - during(t, step[0], step[0] + .3, land)) : 0;
+  return `<g transform="translate(0 ${rise})">` + text(800, 878, `${captions.indexOf(step) + 1}/${captions.length} · ${step[1]}`, { size: 46, weight: 750, fill: GREEN }) + text(800, 932, step[2], { size: 34, weight: 550 }) + '</g>';
+};
+
+// Step 2: the call table is on screen as the two programs; a call lights up while it runs.
+const CALLS_SECONDS = 43;
+const CALLS_CAPTIONS = [
+  [0, 'socket: get a handset', 'The server creates a socket. It has no address yet.'],
+  [3, 'bind: get a known number', 'The socket now has port 7000, so clients can find it.'],
+  [5.6, 'listen: switch the ringer on', 'From now on the kernel takes connections on this port.'],
+  [8.4, 'accept: pick up the next call', 'Nobody has called yet, so the server sleeps here.'],
+  [11.4, 'socket: get a handset', 'Now the app opens on the phone, and creates its own socket.'],
+  [14.2, 'connect: dial', 'The phone’s kernel sends SYN to port 7000.'],
+  [17, 'connect: dial', 'The server’s kernel answers SYN-ACK. The server program is still asleep.'],
+  [19.6, 'connect: dial', 'ACK completes the handshake. The connection goes into the queue.'],
+  [22.8, 'accept: pick up', 'The server wakes, and gets a new socket just for this phone.'],
+  [26, 'send and recv: talk and hear', 'The question arrives at the new socket, not the listening one.'],
+  [29, 'send and recv: talk and hear', 'The answer comes back on the same connection.'],
+  [32.4, 'close: hang up', 'The phone’s kernel sends FIN: nothing more from me.'],
+  [35.2, 'recv returns 0, then close', 'Zero bytes means the phone is done, so the server hangs up too.'],
+  [39.2, 'accept: pick up the next call', 'The listening socket never closed. The server waits for the next phone.'],
+];
+
+// [call, [from, to, 'runs' or 'waits'], ...]
+const PHONE_CALLS = [
+  ['socket', [11.9, 13.9, 'runs']],
+  ['connect', [14.5, 18.4, 'waits'], [18.4, 19.4, 'runs']],
+  ['send', [26.4, 27.6, 'runs']],
+  ['recv', [29, 31.4, 'waits'], [31.4, 32.3, 'runs']],
+  ['close', [32.7, 34.6, 'runs']],
+];
+const LISTENING_CALLS = [
+  ['socket', [.5, 2.6, 'runs']],
+  ['bind', [3.2, 5.3, 'runs']],
+  ['listen', [5.8, 8.1, 'runs']],
+  ['accept', [8.8, 23, 'waits'], [23, 25.4, 'runs'], [39.4, CALLS_SECONDS, 'waits']],
+];
+const NEW_CALLS = [
+  ['recv', [26, 28.4, 'waits'], [28.4, 29.3, 'runs'], [32, 36.1, 'waits'], [36.1, 36.6, 'runs']],
+  ['send', [29.5, 31, 'runs']],
+  ['close', [36.8, 38.8, 'runs']],
+];
+
+function conversation(t) {
+  const PHONE = 260, LISTEN = 985, NEW = 1400, TCP = 930;
+  const fly = flyAt(t), ring = ringAt(t), pill = pillAt(t);
+  const answered = t >= 31.4;
+  const seat = (name, i) => {
+    const x = 325 + (i % 2) * 86, y = 160 + Math.floor(i / 2) * 80, asked = name === 'A1', free = asked && answered;
+    const g = free ? 1 + .22 * Math.sin(Math.PI * clamp((t - 31.4) / .4)) : 1;
+    return `<g transform="translate(${x} ${y}) scale(${g})">` + box(-37, -33, 74, 66, { r: 12, sw: asked ? 4 : 2, fill: free ? GREEN : CARD, stroke: free ? GREEN : asked ? INK : LINE }) +
+      text(0, 10, name, { weight: asked ? 700 : 500, fill: free ? '#FFFDF8' : asked ? INK : MUTED }) + '</g>';
+  };
+  const phone = `<g opacity="${.28 + .72 * during(t, 11.4, 11.9)}">` + machine(50, 420, 46) + box(215, 56, 90, 12, { r: 6, fill: INK, stroke: 'none' }) +
+    text(PHONE, 104, 'Phone app', { size: 30, weight: 700 }) + program(t, PHONE_CALLS, 72, 178, y => `M250 ${y}H268V447`) +
+    ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map(seat).join('') + stack(t, PHONE, 'TCP', [18.4, 38]) + text(PHONE, 780, 'kernel', { fill: MUTED }) + '</g>';
+
+  const server = machine(830, 720, 24) + text(1190, 92, 'Seat-inventory server', { size: 30, weight: 700 }) +
+    program(t, LISTENING_CALLS, 865, 235, y => `M1100 ${y}H1128V${EDGE}H1100`) + program(t, NEW_CALLS, 1305, 190, y => `M1495 ${y}H1522V${EDGE}H1490`) +
+    stack(t, TCP, 'TCP', [16.3, 21, 34.3]) + text(TCP, 780, 'kernel', { fill: MUTED }) +
+    box(1172, 694, 286, 76, { sw: 2.5 }) + [1228, 1314, NEW].map(x => box(x - 38, 704, 76, 56, { r: 8, sw: 2, fill: PAPER, stroke: LINE })).join('') +
+    text(1315, 802, 'queue', { fill: MUTED });
+
+  const linked = t >= 21 && t < 38;
+  const link = path(`M470 ${WIRE}H830`, { end: false, stroke: linked ? GREEN : LINE, sw: linked ? 7 : 4, dash: linked ? '' : '4 14' });
+  const token = ([x, y]) => box(x - 34, y - 24, 68, 48, { r: 10, fill: MINT, stroke: GREEN, sw: 4 }) + `<circle cx="${x}" cy="${y}" r="8" fill="${GREEN}"/>`;
+  const slot = [NEW, 732], out = [[PHONE, WIRE], [TCP, WIRE]], back = [...out].reverse();
+  const ask = [[PHONE, EDGE], [PHONE, WIRE], [NEW, WIRE], [NEW, EDGE]];
+
+  return sheet(968, link + phone + server +
+    pill(LISTEN, 235, t < 3.8 ? 'socket' : t < 6.4 ? 'socket :7000' : 'listening :7000', false, 1.1, Infinity, [3.8, 6.4]) +
+    pill(PHONE, 220, t < 15 ? 'socket' : 'socket :50111', t >= 18.4, 12.5, 34.3, [15, 18.4]) +
+    pill(NEW, 185, 'new socket', true, 23.8, 38.5) + ring(23.8, NEW - 92, 447, 185, 66) + ring(28.4, NEW - 92, 447, 185, 66) + ring(31.4, PHONE - 110, 447, 220, 66) +
+    fly(15, 16.3, out, at => parcel(at, 'SYN')) + fly(17.2, 18.4, back, at => parcel(at, 'SYN-ACK')) + fly(19.8, 21, out, at => parcel(at, 'ACK')) +
+    (t >= 21.2 && t < 23.1 ? token(along([[TCP, WIRE], [1110, WIRE], [1110, 732], slot], during(t, 21.2, 22.4))) : '') + fly(23.1, 23.8, [slot, [NEW, EDGE]], token) +
+    fly(26.7, 28.4, ask, at => parcel(at, 'A1 free?', { fill: GREEN })) + fly(29.8, 31.4, [...ask].reverse(), at => parcel(at, 'yes', { fill: GREEN, w: 120 })) +
+    fly(33.1, 34.3, out, at => parcel(at, 'FIN')) + fly(35.2, 36.1, [[TCP, WIRE], [NEW, WIRE], [NEW, EDGE]], at => parcel(at, '0 bytes')) + fly(36.9, 38, back, at => parcel(at, 'FIN')) +
+    caption(t, CALLS_CAPTIONS));
+}
+
+// Step 3: the same question over UDP. One server socket in the middle, two phones, and no connection.
+const UDP_SECONDS = 44;
+const UDP_CAPTIONS = [
+  [0, 'socket: ask for SOCK_DGRAM', 'The server creates a UDP socket. It has no address yet.'],
+  [3, 'bind: get a known number', 'The socket now has port 7000, exactly as with TCP.'],
+  [5.6, 'no listen, no accept', 'UDP has no connections, so there is nothing to pick up.'],
+  [8.6, 'recvfrom: wait for a message', 'Any client may write to this one socket. The server sleeps.'],
+  [11.6, 'socket: phone A gets its own', 'It needs no connect. It can send straight away.'],
+  [14.2, 'sendto: just send', 'No handshake: the first packet already carries the question.'],
+  [17.4, 'recvfrom: message and sender', 'The server gets the whole message, and phone A’s address with it.'],
+  [20.4, 'sendto: answer that address', 'The reply leaves from the same socket on port 7000.'],
+  [23.6, 'connect: still no handshake', 'Phone B only notes the server’s address. Nothing goes on the wire.'],
+  [27.2, 'connect: one sender only', 'A datagram from any other address never reaches phone B’s socket.'],
+  [30.4, 'send: and it gets lost', 'send has returned, but the datagram is gone. UDP does not tell anyone.'],
+  [33.6, 'recv: no answer comes', 'UDP never resends. Phone B’s program must give up and ask again.'],
+  [37, 'send: ask again', 'This time it arrives, at the very same server socket.'],
+  [40.2, 'sendto: answer phone B', 'One socket served both phones, and there was never a connection.'],
+];
+const UDP_SERVER_SETUP = [['socket', [.5, 2.6, 'runs']], ['bind', [3.2, 5.3, 'runs']]];
+const UDP_SERVER_TALK = [
+  ['recvfrom', [8.9, 17.6, 'waits'], [17.6, 20, 'runs'], [23.2, 39, 'waits'], [39, 40.1, 'runs'], [43, UDP_SECONDS, 'waits']],
+  ['sendto', [20.6, 22, 'runs'], [40.4, 41.8, 'runs']],
+];
+const PHONE_A_CALLS = [
+  ['socket', [11.9, 13.8, 'runs']],
+  ['sendto', [14.5, 15.7, 'runs']],
+  ['recvfrom', [16.2, 22.5, 'waits'], [22.5, 23.4, 'runs']],
+];
+const PHONE_B_CALLS = [
+  ['socket', [23.9, 25, 'runs']],
+  ['connect', [25.4, 26.9, 'runs']],
+  ['send', [30.6, 31.6, 'runs'], [37.2, 38.2, 'runs']],
+  ['recv', [33.8, 36.6, 'waits'], [36.6, 38.5, 'timeout'], [38.5, 42.2, 'waits'], [42.2, 43.2, 'runs']],
+];
+
+function datagrams(t) {
+  const A = 215, SERVER = 800, B = 1385;
+  const fly = flyAt(t), ring = ringAt(t), pill = pillAt(t);
+  const message = (s, fill = GREEN) => at => parcel(at, s, { fill, w: 150, size: 32 });
+  const cross = (x, y) => `<path d="M${x - 20} ${y - 20}l40 40m0-40l-40 40" stroke="${INK}" stroke-width="9" stroke-linecap="round"/>`;
+  const route = (from, to) => [[from, EDGE], [from, WIRE], [to, WIRE], [to, EDGE]];
+
+  const phone = (x, name, calls, seat, opens, answered, hits) => {
+    const free = t >= answered, g = free ? 1 + .22 * Math.sin(Math.PI * clamp((t - answered) / .4)) : 1;
+    return `<g opacity="${.28 + .72 * during(t, opens, opens + .5)}">` + machine(x - 165, 330, 46) + box(x - 45, 56, 90, 12, { r: 6, fill: INK, stroke: 'none' }) +
+      text(x, 104, name, { size: 30, weight: 700 }) + program(t, calls, x - 143, 190, y => `M${x + 47} ${y}H${x + 58}V447`) +
+      `<g transform="translate(${x + 110} 157) scale(${g})">` + box(-37, -33, 74, 66, { r: 12, sw: 4, fill: free ? GREEN : CARD, stroke: free ? GREEN : INK }) +
+      text(0, 10, seat, { weight: 700, fill: free ? '#FFFDF8' : INK }) + '</g>' + stack(t, x, 'UDP', hits) + text(x, 780, 'kernel', { fill: MUTED }) + '</g>';
+  };
+  const gone = during(t, 5.9, 6.6);
+  const absent = ['listen', 'accept'].map((name, i) => { const y = 242 + i * 62;
+    return `<g opacity="${1 - .5 * gone}">` + box(590, y, 195, 52, { r: 10, sw: 2, stroke: LINE, dash: gone ? '8 7' : '' }) + text(606, y + 36, name, { size: 29, weight: 550, fill: MUTED, anchor: 'start' }) + '</g>' +
+      (gone ? path(`M600 ${y + 26}H${600 + 175 * gone}`, { end: false, sw: 4 }) : ''); }).join('');
+  const sender = t >= 17.8 && t < 23.2 ? 'A :50111' : t >= 39.2 ? 'B :50222' : '';
+  const server = machine(560, 480, 24) + text(SERVER, 92, 'Seat-inventory server', { size: 30, weight: 700 }) +
+    program(t, UDP_SERVER_SETUP, 590, 195, y => `M785 ${y}H807V447`) + absent + program(t, UDP_SERVER_TALK, 825, 190, y => `M1015 ${y}H1028V${EDGE}H918`) +
+    (sender ? box(590, 372, 195, 56, { fill: MINT, stroke: GREEN, sw: 3 }) + text(687, 410, `from ${sender}`, { size: 25, weight: 700, fill: GREEN }) : '') +
+    stack(t, SERVER, 'UDP', []) + text(SERVER, 780, 'kernel', { fill: MUTED });
+
+  const wire = (x0, x1) => path(`M${x0} ${WIRE}H${x1}`, { end: false, stroke: LINE, sw: 4, dash: '4 14' });
+  const LOST = 1130;
+  // A datagram that goes no further sinks and fades, and leaves a cross.
+  const ending = (from, to, x, s, fill, at, why, whyAt = at) => {
+    if (t < from || t >= to) return '';
+    const fade = during(t, from, from + .6);
+    return (fade < 1 ? `<g opacity="${1 - fade}">` + message(s, fill)([x, WIRE + 50 * fade]) + '</g>' : '') + cross(at, WIRE) + text(whyAt, WIRE + 84, why, { weight: 700 });
+  };
+  return sheet(968, wire(380, 560) + wire(1040, 1220) +
+    phone(A, 'Phone A', PHONE_A_CALLS, 'A1', 11.6, 22.5, []) + server + phone(B, 'Phone B', PHONE_B_CALLS, 'B2', 23.6, 42.2, []) +
+    pill(SERVER, 236, t < 3.8 ? 'socket' : 'socket :7000', false, 1.1, Infinity, [3.8]) +
+    pill(A, 220, t < 14.8 ? 'socket' : 'socket :50111', false, 12.5, Infinity, [14.8]) +
+    pill(B, 220, t < 25.8 ? 'socket' : 'socket :50222', false, 24.3, Infinity, [25.8]) +
+    (t >= 25.8 ? text(B, 548, 'only the server', { size: 27, weight: 700, fill: GREEN }) : '') +
+    ring(17.4, SERVER - 118, 447, 236, 66) + ring(22.5, A - 110, 447, 220, 66) + ring(39, SERVER - 118, 447, 236, 66) + ring(42.2, B - 110, 447, 220, 66) +
+    fly(14.9, 17.4, route(A, SERVER), message('A1 free?')) + fly(20.9, 22.5, route(SERVER, A), message('yes')) +
+    fly(27.5, 29, [[LOST, -50], [LOST, WIRE], [1235, WIRE]], message('stranger', MUTED)) + ending(29, 30.4, 1235, 'stranger', MUTED, 1265, 'dropped', 1295) +
+    fly(30.9, 32.2, [[B, EDGE], [B, WIRE], [LOST, WIRE]], message('B2 free?')) +
+    ending(32.2, 37, LOST, 'B2 free?', GREEN, LOST, 'lost') +
+    fly(37.4, 39, route(B, SERVER), message('B2 free?')) + fly(40.7, 42.2, route(SERVER, B), message('yes')) +
+    caption(t, UDP_CAPTIONS));
+}
+
+// Step 4: the process has a number and its own memory; the kernel has the socket, with two buffers of ten bytes.
+const INSIDE_SECONDS = 44;
+const INSIDE_CAPTIONS = [
+  [0, 'fd 5: a number, not the socket', 'The process holds only the number 5. The socket is in the kernel.'],
+  [3.2, 'recv: nothing to read yet', 'The receive buffer is empty, so the process sleeps in recv.'],
+  [6.2, 'a segment arrives', 'The kernel puts its bytes in the receive buffer.'],
+  [9, 'recv: copy out', 'The bytes move to the process, and the receive buffer is free again.'],
+  [12, 'send: copy in', 'The reply is copied into the send buffer.'],
+  [15, 'send has returned', 'Yet nothing has left this machine: copied, not delivered.'],
+  [18, 'the kernel sends a segment', 'It keeps its own copy, in case the segment is lost.'],
+  [21.2, 'ACK: the bytes arrived', 'The peer’s kernel has them, so the copy can go.'],
+  [24.6, 'the peer has no room', 'The ACK also said so: the peer’s program has stopped reading.'],
+  [27.8, 'send: still copies in', 'Two more replies fit, but the kernel may not send them yet.'],
+  [32, 'send: no room, so it waits', 'The send buffer is full, so the process sleeps. This is backpressure.'],
+  [35.2, 'the peer reads again', 'Its kernel reports room for 5 bytes, so 5 bytes go out.'],
+  [38.8, 'ACK: space again', 'Five bytes are freed, so the waiting send can copy and return.'],
+];
+const SEND_SPANS = [[12.5, 14.6, 'runs'], [28.1, 29.5, 'runs'], [30, 31.4, 'runs'], [32.4, 40.4, 'waits'], [40.4, 42.2, 'runs']];
+const RECV_SPANS = [[3.6, 9.3, 'waits'], [9.3, 11.4, 'runs']];
+
+function inside(t) {
+  const CELL = 46, MEMORY = 90, BUFFER = 700, SEND = 208, RECV = 638, STATE = 432, NET = 1480;
+  const fly = flyAt(t), ring = ringAt(t);
+  const bytes = (x, y, s, { fill = MINT, stroke = GREEN } = {}) => [...s].map((c, i) =>
+    box(x + i * CELL, y, CELL, 62, { r: 0, sw: 2.5, fill, stroke }) + text(x + (i + .5) * CELL, y + 42, c, { size: 30, weight: 700 })).join('');
+  const when = (from, to, draw) => t >= from && t < to ? draw() : '';
+  const copy = (from, to, x0, x1, y, s) => fly(from, to, [[x0, y], [x1, y]], ([x]) => bytes(x, y, s));
+  const buffer = (y, name) => text(BUFFER, y - 16, name, { size: 30, weight: 700, anchor: 'start' }) +
+    Array.from({ length: 10 }, (_, i) => box(BUFFER + i * CELL, y, CELL, 62, { r: 0, sw: 2, stroke: LINE })).join('');
+  const own = (from, to, y, s) => when(from, to, () => bytes(MEMORY, y, s, { fill: CARD, stroke: INK }));
+  const segment = s => at => parcel(at, s, { fill: GREEN, w: 160, size: 32 });
+  const report = (...lines) => ([x, y]) => box(x - 75, y - 42, 150, 84, { fill: INK, stroke: PAPER, sw: 4, r: 12 }) +
+    lines.map((l, i) => text(x, y + 10 + (i - (lines.length - 1) / 2) * 34, l, { weight: 700, fill: '#FFFDF8' })).join('');
+
+  const SENT = { fill: BLUE, stroke: INK };   // sent, and kept until the ACK
+  const sent = (t >= 18.5 && t < 23.1) || (t >= 37.2 && t < 40.3);
+  const room = t < 23.1 ? 5 : t < 37 ? 0 : t < 40.3 ? 5 : 0;
+  const second = BUFFER + 5 * CELL, shift = second - 5 * CELL * during(t, 40.3, 40.7);
+  const names = during(t, .8, 1.9);
+
+  const process = box(50, 40, 420, 775, { r: 22, sw: 4 }) + text(260, 92, 'Process: seat server', { size: 30, weight: 700 }) +
+    callBox(t, MEMORY, 134, 340, 'send(5, …)', SEND_SPANS, () => `M430 160H560V${SEND + 31}H${BUFFER}`) +
+    callBox(t, MEMORY, 564, 340, 'recv(5, …)', RECV_SPANS, () => `M430 590H560V${RECV + 31}H${BUFFER}`) +
+    node(160, 382, 200, 90, ['fd 5'], { fill: MINT, stroke: GREEN, sw: 4, r: 45, type: { size: 38, weight: 700, fill: GREEN } }) + ring(.5, 160, 382, 200, 90) +
+    text(260, 778, 'its own memory', { fill: MUTED });
+  const kernel = box(620, 40, 620, 775, { fill: SAND, r: 22, sw: 4 }) + text(930, 92, 'Kernel: the socket itself', { size: 30, weight: 700 }) + ring(1.9, 620, 40, 620, 775);
+  const state = box(BUFFER, 362, 460, 140, { sw: 3, fill: room ? CARD : BLUE }) + text(930, 404, 'TCP state', { size: 30, weight: 700 }) +
+    text(930, 444, `room at the peer: ${room} bytes`, { weight: 700 }) + text(930, 482, 'sequence numbers, cwnd, timers', { size: 25, fill: MUTED }) +
+    [23.1, 24.8, 37, 40.3].map(at => ring(at, BUFFER, 362, 460, 140)).join('');
+
+  return sheet(968, kernel + process +
+    (names > 0 ? path(`M360 427H${360 + 258 * names}`, { stroke: GREEN, sw: 4, end: names === 1 }) + (names === 1 ? text(545, 410, 'names', { size: 26, weight: 600, fill: GREEN }) : '') : '') +
+    buffer(SEND, 'send buffer') + buffer(RECV, 'receive buffer') + state +
+    (sent ? text(BUFFER + 460, SEND - 16, 'blue: sent, no ACK yet', { size: 26, weight: 600, anchor: 'end' }) : '') +
+    // recv: HOLD A1 comes in
+    fly(6.6, 8.2, [[NET, RECV + 31], [BUFFER + 161, RECV + 31]], segment('HOLD A1')) + when(8.2, 9.7, () => bytes(BUFFER, RECV, 'HOLD A1')) + ring(8.2, BUFFER, RECV, 322, 62) +
+    copy(9.7, 11, BUFFER, MEMORY, RECV, 'HOLD A1') + own(11, INSIDE_SECONDS, RECV, 'HOLD A1') +
+    // send: OK A1 goes out, and its copy stays until the ACK
+    own(12.1, 17.8, SEND, 'OK A1') + copy(12.9, 14.3, MEMORY, BUFFER, SEND, 'OK A1') +
+    when(14.3, 23.1, () => bytes(BUFFER, SEND, 'OK A1', sent ? SENT : {})) + fly(18.5, 20.2, [[BUFFER + 115, SEND + 31], [NET, SEND + 31]], segment('OK A1')) +
+    fly(21.6, 23.1, [[NET, STATE], [1160, STATE]], report('ACK', 'room 0')) +
+    // the peer has no room: two sends fill the buffer, the third waits (new bytes pass behind the ones already there)
+    copy(30.2, 31.2, MEMORY, second, SEND, 'OK B2') + copy(40.8, 41.9, MEMORY, second, SEND, 'OK C1') +
+    own(27.9, 29.6, SEND, 'OK B1') + copy(28.3, 29.3, MEMORY, BUFFER, SEND, 'OK B1') + when(29.3, 40.3, () => bytes(BUFFER, SEND, 'OK B1', sent ? SENT : {})) +
+    own(29.8, 31.5, SEND, 'OK B2') + when(31.2, INSIDE_SECONDS, () => bytes(shift, SEND, 'OK B2')) +
+    own(32.2, INSIDE_SECONDS, SEND, 'OK C1') + when(41.9, INSIDE_SECONDS, () => bytes(second, SEND, 'OK C1')) +
+    fly(35.6, 37, [[NET, STATE], [1160, STATE]], report('room 5')) + fly(37.2, 38.6, [[BUFFER + 115, SEND + 31], [NET, SEND + 31]], segment('OK B1')) +
+    fly(39.1, 40.3, [[NET, STATE], [1160, STATE]], report('ACK', 'room 0')) +
+    box(1395, 130, 170, 610, { fill: BLUE, r: 40, sw: 4 }) + text(1480, 445, 'network', { weight: 700 }) +
+    caption(t, INSIDE_CAPTIONS));
+}
+
+// Step 5: one lost segment. The phone numbers its bytes; the server's kernel holds what is out of order until the gap is filled.
+const LOSS_SECONDS = 52;
+const LOSS_CAPTIONS = [
+  [0, 'seq: every byte has a number', 'Three segments. The phone’s kernel keeps a copy of each one.'],
+  [3.4, 'segment 1 arrives', 'The server’s program gets 4 bytes: the length is 7.'],
+  [7, 'ACK 1005: up to 1004 arrived', 'The phone’s kernel can delete its first copy.'],
+  [10.4, 'segment 2 is lost', 'Nobody knows yet. The phone still has its copy.'],
+  [13.8, 'segment 3 arrives, out of order', 'The kernel wants byte 1005, so 1005 to 1011 are missing.'],
+  [17.4, 'held, not handed over', 'Otherwise the program would read these bytes as its message.'],
+  [20.8, 'duplicate ACK 1005', 'One duplicate, not three, so no early resend.'],
+  [24.4, 'the timer fires', 'At least 1 second by RFC 6298. Same seq, same 7 bytes.'],
+  [29.4, 'the gap is filled', 'The program gets HOLD A1, then the next length and HOLD A2.'],
+  [32.6, 'ACK 1023: everything arrived', 'One ACK covers both segments. The copies can go.'],
+  [36, 'another run: that ACK is lost', 'The phone never hears it, so it still has both copies.'],
+  [39.6, 'the phone sends again', 'The server has these bytes: it drops them and ACKs again.'],
+  [44.2, 'another run: no resend gets through', 'Segment 2 is lost, and so is every copy sent after it.'],
+  [48.4, 'TCP gives up', 'The connection closes. No bytes ever go missing from the middle.'],
+];
+const SEGMENTS = [['seq 1001', '00 00 00 07'], ['seq 1005', 'HOLD A1'], ['seq 1012', '00 00 00 07 · HOLD A2']];
+
+function loss(t) {
+  const PHONE_X = 255, SERVER_X = 1305, ROW = [552, WIRE, 728], MID = 760;
+  const fly = flyAt(t);
+  const when = (from, to, draw) => t >= from && t < to ? draw() : '';
+  const closed = t >= 48.4, never = t >= 44.2;
+  const segment = (i, [x, y], w = 300, look = {}) => box(x - w / 2, y - 38, w, 76, { r: 12, sw: 3, fill: MINT, stroke: GREEN, ...look }) +
+    text(x, y - 8, SEGMENTS[i][0], { size: 24, fill: look.ink ?? MUTED, weight: 600 }) + text(x, y + 25, SEGMENTS[i][1], { size: 28, weight: 700, fill: look.ink ?? INK });
+  const flying = i => at => segment(i, at, 270, { fill: GREEN, stroke: PAPER, sw: 4, ink: '#FFFDF8' });
+  const ack = n => at => parcel(at, `ACK ${n}`, { w: 190, size: 32 });
+  const cross = (x, y) => `<path d="M${x - 20} ${y - 20}l40 40m0-40l-40 40" stroke="${INK}" stroke-width="9" stroke-linecap="round"/>`;
+  // Something that goes no further sinks, fades, and leaves a cross and a reason.
+  const lost = (from, to, draw, why) => when(from, to, () => {
+    const fade = during(t, from, from + .6);
+    return (fade < 1 ? `<g opacity="${1 - fade}">` + draw([MID, WIRE + 50 * fade]) + '</g>' : '') + cross(MID, WIRE) + text(MID, WIRE + 84, why, { weight: 700 });
+  });
+
+  // The phone: copies it keeps until they are ACKed.
+  const kept = i => i === 0 ? t < 9.6 : t < 34.8 || (t >= 36 && t < 43.8) || never;
+  const sentAt = [1.8, 10.6, 12.2];
+  const timer = (from, to) => when(from, to, () => {
+    const p = clamp((t - from) / (to - from)), a = 2 * Math.PI * p - Math.PI / 2, cx = 436, cy = ROW[1];
+    return `<circle cx="${cx}" cy="${cy}" r="17" fill="${CARD}" stroke="${INK}" stroke-width="2.5"/>` +
+      (p < .999 ? `<path d="M${cx} ${cy}V${cy - 14}A14 14 0 ${p > .5 ? 1 : 0} 1 ${cx + 14 * Math.cos(a)} ${cy + 14 * Math.sin(a)}z" fill="${INK}"/>` : `<circle cx="${cx}" cy="${cy}" r="14" fill="${INK}"/>`);
+  });
+  const phone = machine(40, 430, 46) + box(210, 56, 90, 12, { r: 6, fill: INK, stroke: 'none' }) + text(PHONE_X, 104, 'Phone (sender)', { size: 30, weight: 700 }) +
+    callBox(t, 65, 140, 380, 'send: 22 bytes', [[.3, 1.6, 'runs']], () => `M255 192V${EDGE}`) +
+    text(PHONE_X, 508, 'kernel: copies not yet ACKed', { size: 25, fill: MUTED }) +
+    SEGMENTS.map((_, i) => kept(i) ? segment(i, [PHONE_X, ROW[i]], 310, { fill: t < sentAt[i] ? CARD : BLUE, stroke: INK }) : box(PHONE_X - 155, ROW[i] - 38, 310, 76, { r: 12, sw: 2, stroke: LINE, fill: 'none', dash: '8 7' })).join('') +
+    timer(10.6, 26.2) + timer(36.4, 40) ;
+
+  // The server: what its kernel has, and what its program was given.
+  const has = i => i === 0 ? t >= 5.4 : i === 2 ? t >= 15.6 : t >= 29.6 && !never;
+  const wanted = !has(0) ? 1001 : !has(1) ? 1005 : 1023;
+  const slot = i => {
+    const y = ROW[i];
+    if (!has(i)) return box(SERVER_X - 165, y - 38, 330, 76, { r: 12, sw: 2.5, stroke: LINE, fill: 'none', dash: '8 7' }) +
+      (i === 1 && has(2) ? text(SERVER_X, y + 10, 'missing: 1005 to 1011', { size: 28, weight: 700 }) : '');
+    const held = i === 2 && !has(1);
+    return segment(i, [SERVER_X, y], 330, held ? { fill: BLUE, stroke: INK } : {}) + (held ? text(SERVER_X + 118, y - 14, 'held', { size: 22, weight: 700 }) : '');
+  };
+  const got = [['length = 7', 6], ['HOLD A1', 30], ['length = 7', 30.7], ['HOLD A2', 31.4]];
+  const server = machine(1110, 450, 24) + text(1335, 92, 'Seat-inventory server', { size: 30, weight: 700 }) +
+    callBox(t, 1135, 140, 400, closed ? 'recv: error' : 'recv', closed ? [[48.4, LOSS_SECONDS, 'timeout']] : never ? [[44.2, 48.4, 'waits']] : [[.3, 5.5, 'waits'], [5.5, 6.6, 'runs'], [6.6, 29.7, 'waits'], [29.7, 31.8, 'runs']], y => `M1535 ${y}H1548V${EDGE}H1530`) +
+    text(1335, 232, 'the program has been given', { size: 25, fill: MUTED }) +
+    got.map(([s, at], i) => t >= at && (!never || i === 0) ? box(1185, 248 + i * 52, 300, 44, { r: 10, sw: 2, fill: PAPER }) + text(1335, 280 + i * 52, s, { size: 27, weight: 700 }) : '').join('') +
+    text(1335, 508, `kernel: next byte wanted ${wanted}`, { size: 25, weight: 700 }) + [0, 1, 2].map(slot).join('');
+
+  const legend = box(530, 130, 520, 120, { sw: 2, stroke: LINE }) +
+    text(790, 178, 'seq = number of the first byte', { size: 28, weight: 600 }) + text(790, 224, 'ACK n = all bytes below n arrived', { size: 28, weight: 600 });
+  const link = path(`M470 ${WIRE}H1110`, { end: false, stroke: closed ? INK : LINE, sw: 4, dash: closed ? '18 40' : '4 14' });
+
+  const out = i => [[410, ROW[i]], [610, WIRE], [960, WIRE], [SERVER_X, ROW[i]]];
+  const lose = i => [[410, ROW[i]], [610, WIRE], [MID, WIRE]];
+  const back = [[960, WIRE], [430, WIRE]];
+  return sheet(968, link + legend + phone + server +
+    fly(1.8, 5.4, out(0), flying(0)) + fly(7.3, 9.6, back, ack(1005)) +
+    fly(10.6, 11.8, lose(1), flying(1)) + lost(11.8, 17.4, flying(1), 'lost') +
+    fly(12.4, 15.6, out(2), flying(2)) + fly(21.2, 23.8, back, ack(1005)) +
+    fly(26.2, 29.6, out(1), flying(1)) + fly(32.8, 34.8, back, ack(1023)) +
+    fly(36.8, 37.8, [[960, WIRE], [MID, WIRE]], ack(1023)) + lost(37.8, 39.6, ack(1023), 'ACK lost') +
+    fly(40, 42, out(1), flying(1)) + when(42, 44.2, () => cross(SERVER_X + 190, ROW[1]) + text(960, WIRE + 84, 'duplicate dropped', { weight: 700 })) +
+    fly(42.2, 43.8, back, ack(1023)) +
+    fly(44.6, 45.6, lose(1), flying(1)) + lost(45.6, 46.4, flying(1), 'lost') +
+    fly(46.4, 47.4, lose(1), flying(1)) + lost(47.4, 48.4, flying(1), 'lost again') +
+    (closed ? cross(MID + 30, WIRE) + text(MID + 30, WIRE + 84, 'connection closed', { size: 32, weight: 700 }) : '') +
+    caption(t, LOSS_CAPTIONS));
+}
+
+// The introduction: the socket is the boundary between the program's layers and the kernel's.
+function layers() {
+  const row = (y, n, name, fill) => box(330, y, 940, 78, { fill, r: 12 }) + text(390, y + 50, n, { size: 34, weight: 750 }) + text(800, y + 50, name, { size: 32, weight: 600 });
+  const side = (x, y, s) => text(x, y, s, { size: 30, weight: 700 });
+  return sheet(660,
+    row(50, '7', 'application', CARD) + row(136, '6', 'presentation', CARD) + row(222, '5', 'session', CARD) +
+    box(250, 330, 1100, 86, { fill: MINT, stroke: GREEN, sw: 4, r: 43 }) + text(800, 386, 'socket: the interface', { size: 38, weight: 750, fill: GREEN }) +
+    row(446, '4', 'transport: TCP or UDP', SAND) + row(532, '3', 'network: IP', SAND) +
+    side(165, 180, 'your program') + side(165, 544, 'kernel'));
+}
+
+// Step 7 as a film: a dot walks the chart while the two phones' bytes move into the loop's buffers.
+const LOOP_SECONDS = 63;
+// [time, node reached, edges walked to get there, title, line]
+const LOOP_STEPS = [
+  [0, 'W', [], 'start: the thread sleeps in wait', 'Only the listening socket is registered. Nothing is ready.'],
+  [2.6, 'W', [], 'phones A and B connect', 'The listening socket becomes ready, and the thread wakes.'],
+  [5.2, 'A', ['WA'], 'wake 1: accept all of them', 'Both connections are accepted and registered.'],
+  [8.2, 'W', ['AW'], 'back to sleep', 'Three sockets registered. None has anything yet.'],
+  [10.6, 'W', [], 'wake 2: phone A is ready', 'Only the first half of request A1 has arrived.'],
+  [13.2, 'R', ['WR'], 'read what is there', 'The call takes the half and returns at once.'],
+  [15.6, 'Z', ['RZ'], '0 bytes or error? no', 'These are real bytes.'],
+  [17.4, 'D', ['ZD'], 'add them to A’s buffer', 'The loop must remember this half itself.'],
+  [20, 'F', ['DF'], 'whole frame? no', 'So there is no reply yet.'],
+  [22.4, 'W', ['FW'], 'back to sleep, not stuck on A', 'The thread is free to serve anyone else.'],
+  [25.2, 'W', [], 'wake 3: phone B is ready', 'Two requests arrived together: B1 and B2.'],
+  [27.8, 'D', ['WR', 'RZ', 'ZD'], 'read, then add to B’s buffer', 'Both requests are now in the loop’s own buffer.'],
+  [31, 'H', ['DF', 'FH'], 'whole frame? yes: B1', 'Take it out, handle it, reply.'],
+  [34.2, 'F', ['HF'], 'look again: B2 is still there', 'The kernel will not remind you. It is in your buffer now.'],
+  [37, 'H', ['FH'], 'take out B2 and reply', 'Both of B’s requests are answered.'],
+  [39.8, 'W', ['HF', 'FW'], 'back to sleep', 'B was served while A’s request was still half there.'],
+  [43, 'W', [], 'wake 4: phone A is ready again', 'The second half of A1 arrives.'],
+  [45.6, 'D', ['WR', 'RZ', 'ZD'], 'add it to A’s buffer', 'Half plus half: the request is complete.'],
+  [48.6, 'H', ['DF', 'FH'], 'A1 is whole: reply', 'The buffer is empty again.'],
+  [51.4, 'W', ['HF', 'FW'], 'back to sleep', 'All three requests from the table are answered.'],
+  [54, 'W', [], 'wake 5: phone A hangs up', 'One more case, so that every branch gets walked.'],
+  [56.4, 'C', ['WR', 'RZ', 'ZC'], '0 bytes: close it', 'Close the socket and forget its buffer.'],
+  [59.6, 'W', ['CW'], 'end: asleep again', 'Every path leads back here. Then it all repeats.'],
+];
+const NODES = {
+  W: [230, 30, 440, 80, ['wait: who is ready?']], A: [40, 200, 340, 90, ['accept all,', 'register each']],
+  R: [500, 200, 340, 70, ['read what is there']], Z: [500, 320, 340, 70, ['0 bytes or error?']], C: [40, 320, 340, 70, ['close it']],
+  D: [500, 440, 340, 70, ['add to its buffer']], F: [500, 560, 340, 70, ['whole frame?']], H: [40, 550, 340, 90, ['take it out,', 'handle, reply']],
+};
+const EDGES = {
+  WA: [[230, 70], [210, 70], [210, 200]], WR: [[620, 110], [620, 200]], AW: [[40, 245], [20, 245], [20, 50], [230, 50]],
+  RZ: [[670, 270], [670, 320]], ZD: [[670, 390], [670, 440]], DF: [[670, 510], [670, 560]],
+  ZC: [[500, 355], [380, 355]], CW: [[40, 355], [20, 355], [20, 50], [230, 50]],
+  FH: [[500, 595], [380, 595]], HF: [[210, 640], [210, 700], [670, 700], [670, 630]], FW: [[840, 595], [880, 595], [880, 70], [670, 70]],
+};
+const line = points => 'M' + points.map(p => p.join(' ')).join('L');
+
+function eventLoopFilm(t) {
+  const step = LOOP_STEPS.filter(([at]) => t >= at).at(-1);
+  const [since, at, walked] = step, travel = .7 * walked.length;
+  const moving = walked.length > 0 && t < since + travel;
+  const awake = !(at === 'W' && ['AW', 'FW', 'CW'].includes(walked.at(-1)) && !moving) && t >= 2.6;
+  const inSpan = (from, to) => t >= from && t < to;
+
+  const edges = Object.values(EDGES).map(p => path(line(p), { stroke: LINE, sw: 3 })).join('') +
+    walked.map(k => path(line(EDGES[k]), { stroke: GREEN, sw: 6 })).join('');
+  const nodes = Object.entries(NODES).map(([k, [x, y, w, h, lines]]) => {
+    const lit = k === at && !moving, ask = k === 'W' || k === 'Z' || k === 'F';
+    return node(x, y, w, h, lines, { fill: lit ? GREEN : ask ? BLUE : CARD, stroke: lit ? GREEN : INK, r: ask ? h / 2 : 14, sw: lit ? 5 : 2.5, type: { fill: lit ? '#FFFDF8' : INK } });
+  }).join('');
+  const label = (x, y, s, anchor = 'middle') => text(x, y, s, { size: 24, fill: MUTED, weight: 650, anchor });
+  const labels = label(222, 165, 'listening', 'start') + label(632, 165, 'a client', 'start') + label(440, 342, 'yes') + label(682, 422, 'no', 'start') +
+    label(682, 542, '', 'start') + label(440, 582, 'yes') + label(860, 582, 'no') + label(440, 730, 'look again');
+  const dot = moving ? (([x, y]) => `<circle cx="${x}" cy="${y}" r="17" fill="${GREEN}" stroke="${PAPER}" stroke-width="4"/>`)(
+    along(walked.flatMap(k => EDGES[k]), during(t, since, since + travel))) : '';
+  const thread = text(450, 782, awake ? 'the one thread: working' : 'the one thread: asleep', { size: 32, weight: 750, fill: awake ? GREEN : MUTED });
+
+  // What the loop and the kernel hold.
+  const chip = (x, y, s, fill = MINT, stroke = GREEN) => box(x, y - 26, 26 + s.length * 14, 48, { r: 10, sw: 2.5, fill, stroke }) +
+    text(x + 13 + s.length * 7, y + 7, s, { size: 25, weight: 700 });
+  const listening = inSpan(2.6, 6.4);
+  const listener = box(940, 40, 610, 90, { sw: listening ? 5 : 2.5, stroke: listening ? GREEN : INK, fill: listening ? MINT : CARD }) +
+    text(970, 96, 'listening socket', { size: 30, weight: 700, anchor: 'start' }) +
+    (listening ? text(1520, 96, 'ready: A and B', { size: 28, weight: 700, fill: GREEN, anchor: 'end' }) : '');
+  const client = (y, name, born, gone, ready, kernel, buffer, replies) => {
+    if (t < born || t >= gone) return box(940, y, 610, 270, { sw: 2, stroke: LINE, fill: 'none', dash: '10 8' }) +
+      text(1245, y + 143, t < born ? 'not connected yet' : 'closed and forgotten', { fill: MUTED });
+    const on = ready.some(([a, b]) => inSpan(a, b));
+    const row = (dy, title, items) => text(970, y + dy + 7, title, { size: 25, fill: MUTED, anchor: 'start' }) +
+      items.filter(([, a, b]) => inSpan(a, b)).map(([s], i) => chip(1185 + i * 175, y + dy, s)).join('');
+    return box(940, y, 610, 270, { sw: on ? 5 : 2.5, stroke: on ? GREEN : INK }) + text(970, y + 46, `${name}’s socket`, { size: 30, weight: 700, anchor: 'start' }) +
+      (on ? text(1520, y + 46, 'ready', { size: 28, weight: 700, fill: GREEN, anchor: 'end' }) : '') +
+      row(100, 'in the kernel', kernel) + row(165, 'loop’s buffer', buffer) + row(230, 'replied to', replies);
+  };
+  const phoneA = client(160, 'Phone A', 6, 57.6, [[10.6, 15.6], [43, 46.3], [54, 57.6]],
+    [['A1 half', 10.6, 13.9], ['A1 half', 43, 46.3], ['0 bytes', 54, 57]],
+    [['A1 half', 18.1, 46.9], ['A1 half', 46.9, 49.8]],
+    [['A1', 49.8, 99]]);
+  const phoneB = client(450, 'Phone B', 6, 99, [[25.2, 28.5]],
+    [['B1', 25.2, 28.5], ['B2', 25.2, 28.5]],
+    [['B1', 29.2, 32.4], ['B2', 29.2, 38.4]],
+    [['B1', 32.4, 99], ['B2', 38.4, 99]]);
+
+  return sheet(968, edges + nodes + labels + dot + thread + listener + phoneA + phoneB + caption(t, LOOP_STEPS.map(([time, , , title, sub]) => [time, title, sub])));
+}
+
+// Step 6: how a conversation ends (6a), and why the side that closes first then waits (6b).
+const twoMachines = (left, right) => machine(40, 520, 40) + machine(1040, 520, 40) + text(300, 92, left, { size: 30, weight: 700 }) + text(1300, 92, right, { size: 30, weight: 700 });
+const wireAt = (broken = false) => path(`M560 ${WIRE}H1040`, { end: false, stroke: broken ? INK : LINE, sw: 4, dash: broken ? '18 40' : '4 14' });
+const crossAt = (x, y) => `<path d="M${x - 20} ${y - 20}l40 40m0-40l-40 40" stroke="${INK}" stroke-width="9" stroke-linecap="round"/>`;
+const RIGHTWARD = [[560, WIRE], [1040, WIRE]], LEFTWARD = [[1040, WIRE], [560, WIRE]];
+// The same calls the other films use, but listed per scene.
+const calls = (t, x, list) => list.map(([name, ...spans], i) => callBox(t, x, 140 + i * 62, 420, name, spans, () => `M${x + 210} ${192 + i * 62}V${EDGE}`)).reverse().join('');
+
+const socketAt = (t, x) => pillAt(t)(x, 190, 'socket', false, -1, Infinity);
+
+const ENDING_SECONDS = 43;
+const ENDING_CAPTIONS = [
+  [0, 'normal: the phone calls close', 'The server is waiting in recv.'],
+  [3, 'the phone’s kernel sends FIN', 'FIN means: nothing more from me.'],
+  [6, 'recv returns 0', 'Zero bytes means finished, not “nothing yet”.'],
+  [9.5, 'one direction: shutdown(SHUT_WR)', 'Another run. The phone says it has no more to send.'],
+  [12.5, 'the server’s recv returns 0', 'But the other direction is still open.'],
+  [15.5, 'the reply still arrives', 'The server sends, and the phone can still receive.'],
+  [19, 'abrupt: the phone’s program dies', 'Another run. It had data it never read.'],
+  [22, 'its kernel sends RST', 'A reset, not a goodbye.'],
+  [25, 'recv fails with an error', 'Not 0, so the server can tell the two endings apart.'],
+  [28.5, 'vanished: the signal is lost', 'Another run. No FIN and no RST arrive.'],
+  [31.5, 'the server hears nothing', 'recv keeps waiting, and the connection looks healthy.'],
+  [35, 'keep-alive: only if switched on', 'On Linux the first probe waits 7,200 seconds (skipped here).'],
+  [39, 'so protocols send their own heartbeat', 'WebSocket’s Ping, for example. No answer: close it.'],
+];
+
+function ending(t) {
+  const scene = t < 9.5 ? 0 : t < 19 ? 1 : t < 28.5 ? 2 : 3;
+  const fly = flyAt(t), when = (from, to, draw) => t >= from && t < to ? draw() : '';
+  const phoneCalls = [
+    [['close', [.8, 3.6, 'runs']]],
+    [['shutdown(SHUT_WR)', [10, 11.2, 'runs']], ['recv', [11.4, 17.2, 'waits'], [17.2, 18.4, 'runs']]],
+    [], [],
+  ][scene];
+  const serverCalls = [
+    [['recv', [0, 6, 'waits'], [6, 7.4, 'runs']]],
+    [['recv', [9.5, 12.5, 'waits'], [12.5, 13.6, 'runs']], ['send', [15.6, 16.6, 'runs']]],
+    [['recv', [19, 24.9, 'waits'], [24.9, 43, 'timeout']]],
+    [['recv', [28.5, 43, 'waits']]],
+  ][scene];
+  const note = (x, y, s, o = {}) => text(x, y, s, { size: 34, weight: 750, ...o });
+  const chip = (x, y, s) => box(x - 120, y - 30, 240, 60, { r: 10, sw: 3, fill: MINT, stroke: GREEN }) + text(x, y + 10, s, { weight: 700 });
+  const gone = scene === 3 && t >= 29.2;
+  let extra = '';
+  if (scene === 0) extra = fly(3.4, 6, RIGHTWARD, at => parcel(at, 'FIN')) + when(6.4, 9.5, () => note(1300, 560, 'recv returned 0'));
+  if (scene === 1) extra = fly(10.6, 12.5, RIGHTWARD, at => parcel(at, 'FIN')) + when(12.8, 19, () => note(1300, 560, 'recv returned 0')) +
+    fly(16, 17.4, LEFTWARD, at => parcel(at, 'reply', { fill: GREEN })) + when(17.4, 19, () => chip(300, 725, 'reply'));
+  if (scene === 2) extra = chip(300, 725, 'unread data') + when(20, 28.5, () => note(300, 200, 'program died') + crossAt(300, 260)) +
+    fly(22.4, 24.9, RIGHTWARD, at => parcel(at, 'RST')) + when(25.4, 28.5, () => note(1300, 560, 'recv: error'));
+  if (scene === 3) extra = when(29.2, 43, () => note(300, 270, 'no signal') + crossAt(300, 330)) +
+    when(31.5, 35, () => note(1300, 560, '…silence…', { fill: MUTED })) +
+    when(35, 39, () => note(1300, 560, '7,200 s later')) + fly(36.6, 38, [[1040, WIRE], [700, WIRE]], at => parcel(at, 'probe')) + when(38, 39, () => crossAt(700, WIRE)) +
+    fly(39.4, 40.8, [[1040, WIRE], [700, WIRE]], at => parcel(at, 'Ping', { fill: GREEN })) + when(40.8, 43, () => crossAt(700, WIRE) + note(1300, 560, 'no answer: close'));
+  return sheet(968, wireAt(gone) + `<g opacity="${gone ? .4 : 1}">` + machine(40, 520, 40) + text(300, 92, 'Phone', { size: 30, weight: 700 }) + '</g>' +
+    machine(1040, 520, 40) + text(1300, 92, 'Seat-inventory server', { size: 30, weight: 700 }) +
+    calls(t, 90, phoneCalls) + calls(t, 1090, serverCalls) + socketAt(t, 300) + socketAt(t, 1300) + extra + caption(t, ENDING_CAPTIONS));
+}
+
+const WAIT_SECONDS = 39;
+const WAIT_CAPTIONS = [
+  [0, 'whoever closes first sends FIN', 'Here it is the phone. It could as well be the server.'],
+  [3.4, 'the other kernel ACKs it', 'Its program sees recv return 0.'],
+  [6.6, 'then the server closes too', 'Its kernel sends its own FIN.'],
+  [9.8, 'last ACK, then TIME-WAIT', 'The server is done. The phone now waits 2 MSL.'],
+  [13.6, 'reason 1: the last ACK may be lost', 'Another run. The server cannot know its FIN arrived.'],
+  [17, 'the server sends FIN again', 'The phone is still there to answer.'],
+  [20.4, 'ACK again', 'The server finishes, and the phone restarts its 2 MSL.'],
+  [24, 'reason 2: a late segment', 'Another run. An old segment is still crossing the network.'],
+  [27.4, 'it arrives during the wait', 'No new connection has these ports yet, so it is thrown away.'],
+  [31, 'without the wait', 'A new connection on the same ports could take it as its own data.'],
+  [35, '2 MSL is over', 'Now the same ports can be used again safely.'],
+];
+
+function timeWait(t) {
+  const fly = flyAt(t), when = (from, to, draw) => t >= from && t < to ? draw() : '';
+  const state = steps => steps.filter(([at]) => t >= at).at(-1)[1];
+  const phone = state([[0, 'ESTABLISHED'], [.8, 'FIN-WAIT-1'], [5.8, 'FIN-WAIT-2'], [9.8, 'TIME-WAIT'], [13.6, 'FIN-WAIT-2'], [15, 'TIME-WAIT'], [31, 'CLOSED: no wait'], [35, 'TIME-WAIT'], [36.5, 'CLOSED']]);
+  const server = state([[0, 'ESTABLISHED'], [3, 'CLOSE-WAIT'], [7, 'LAST-ACK'], [12.8, 'CLOSED'], [13.6, 'LAST-ACK'], [23, 'CLOSED']]);
+  const badge = (x, s, on) => box(x - 190, 520, 380, 68, { r: 34, sw: on ? 4 : 3, fill: on ? MINT : CARD, stroke: on ? GREEN : INK }) + text(x, 565, s, { size: 32, weight: 750, fill: on ? GREEN : INK });
+  const clock = (from, to, shownTo = to) => when(from, shownTo, () => {
+    const p = clamp((t - from) / (to - from));
+    return text(300, 710, 'waiting 2 MSL (shortened here)', { size: 27, fill: MUTED, weight: 600 }) + box(110, 732, 380, 30, { r: 15, sw: 2.5 }) + box(110, 732, Math.max(30, 380 * p), 30, { r: 15, sw: 0, fill: GREEN, stroke: 'none' });
+  });
+  const old = at => parcel(at, 'old data', { fill: MUTED });
+  return sheet(968, wireAt() + twoMachines('Closes first (phone)', 'Closes second (server)') +
+    calls(t, 90, [['close', [.2, 1.2, 'runs']]]) + calls(t, 1090, [['recv', [0, 3, 'waits'], [3, 4.2, 'runs']], ['close', [6.6, 7.4, 'runs']]]) +
+    badge(300, phone, phone === 'TIME-WAIT') + badge(1300, server, false) +
+    // the normal close
+    fly(1, 3, RIGHTWARD, at => parcel(at, 'FIN')) + fly(4, 5.8, LEFTWARD, at => parcel(at, 'ACK')) + fly(7.2, 9.8, LEFTWARD, at => parcel(at, 'FIN')) + fly(10.6, 12.8, RIGHTWARD, at => parcel(at, 'ACK')) + clock(9.8, 24, 13.6) +
+    // reason 1
+    fly(14, 15.2, [[560, WIRE], [800, WIRE]], at => parcel(at, 'ACK')) + when(15.2, 17.2, () => crossAt(800, WIRE) + text(800, WIRE + 84, 'lost', { weight: 700 })) +
+    clock(15, 27, 20.4) + fly(17.6, 19.8, LEFTWARD, at => parcel(at, 'FIN')) + fly(20.8, 23, RIGHTWARD, at => parcel(at, 'ACK')) + clock(20.4, 32, 24) +
+    // reason 2
+    clock(24, 31, 31) + fly(24.4, 29, RIGHTWARD.slice().reverse(), old) + when(29, 31, () => crossAt(520, WIRE) + text(800, WIRE + 84, 'thrown away', { weight: 700 })) +
+    when(31, 35, () => text(300, 710, 'a new connection, same ports', { size: 30, weight: 700 })) + fly(31.6, 33.4, LEFTWARD, old) + when(33.4, 35, () => parcel([420, 766], 'old data', { fill: MUTED }) + text(800, WIRE + 84, 'mistaken for new data', { weight: 700 })) +
+    clock(35, 36.5, 39) + caption(t, WAIT_CAPTIONS));
+}
+
+const DIAGRAMS = { 0: layers, 1: picture, 2: conversation, 3: datagrams, 4: inside, 5: loss, '6a': ending, '6b': timeWait, 7: eventLoopFilm };
+const step = location.hash.slice(1);
+const LENGTHS = { 2: CALLS_SECONDS, 3: UDP_SECONDS, 4: INSIDE_SECONDS, 5: LOSS_SECONDS, '6a': ENDING_SECONDS, '6b': WAIT_SECONDS, 7: LOOP_SECONDS };   // the others stand still
+const show = t => { document.body.innerHTML = (step ? [step] : Object.keys(DIAGRAMS)).map(n => DIAGRAMS[n](t * SPEEDS[n] % LENGTHS[n])).join(''); };
+let playing = true;
+window.__duration = (LENGTHS[step] ?? 0) / (SPEEDS[step] ?? 1);
+window.__seek = t => { playing = false; show(t); };   // the renderer steps through time itself
+const play = ms => { if (playing) { show(ms / 1000); requestAnimationFrame(play); } };
+play(0);
+</script>

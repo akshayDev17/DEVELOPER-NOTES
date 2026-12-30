@@ -27,7 +27,7 @@ flowchart TD
 
 | # | Core Topic | Directory | Notes + Go demos |
 |---|------------|-----------|------------------|
-| 1 | **Network Protocols & Transport** | [`network-protocols/`](network-protocols/README.md) | OSI L4 vs L7, TCP vs UDP (HOL blocking, congestion control), HTTP/1.1 → HTTP/2 → HTTP/3/QUIC |
+| 1 | **Network Protocols & Transport** | [`network-protocols/`](network-protocols/README.md) | OSI L4 vs L7, TCP vs UDP (HOL blocking, congestion control), sockets from scratch (ports, framing, `epoll`), HTTP/1.1 → HTTP/2 → HTTP/3/QUIC |
 | 2 | **Communication Paradigms** | [`communication-paradigms/`](communication-paradigms/README.md) | REST, gRPC & Protocol Buffers, WebSockets, SSE, Long vs Short Polling |
 | 3 | **Edge & Perimeter Infrastructure** | [`edge-infrastructure/`](edge-infrastructure/README.md) | DNS (Geo-DNS, Anycast, TTL), CDN (PoPs, caching), API Gateways & Reverse Proxies |
 
