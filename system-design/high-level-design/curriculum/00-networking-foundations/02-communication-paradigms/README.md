@@ -179,7 +179,7 @@ Failure codes: F1 single point of failure · F2 hot spot · F3 retry storm · F4
     * If it still matches, the server answers `304 Not Modified`, which carries no content (`rfc9110semantics`, §13.1.2, §15.4.5, §8.8.3).
 * **Why this puts the event page in REST**
   * The page is read-heavy.
-  * Its `GET` can be cached at every layer ([HLD 3](../03-edge-infrastructure/README.md), [HLD 5](../../01-scalability-building-blocks/02-distributed-caching/README.md)).
+  * Its `GET` can be cached at every layer ([HLD 3](../03-edge-infrastructure/README.md), [HLD 5](../../01-scalability-building-blocks/03-distributed-caching/README.md)).
 
 **Why it gets chatty.**
 
@@ -406,7 +406,7 @@ sequenceDiagram
   * The inference for the ticketing platform:
     * an L4 balancer in front of inventory spreads *connections*;
     * so one chatty orders instance can pin its load on one inventory instance (F2).
-  * Balancer behaviour is owned by [HLD 4](../../01-scalability-building-blocks/01-load-balancing/README.md).
+  * Balancer behaviour is owned by [HLD 4](../../01-scalability-building-blocks/02-load-balancing/README.md).
 * **Long-lived streams use stream slots.** (`rfc9113http2`, §5.1.2)
   * A peer limits concurrent streams with `SETTINGS_MAX_CONCURRENT_STREAMS`.
   * Open or half-closed streams count toward it.
@@ -606,7 +606,7 @@ sequenceDiagram
   * Only the handshake is HTTP.
   * After the `101` the bytes are WebSocket frames.
     * So any L7 proxy in the path must understand the upgrade.
-    * And an L7 balancer sees one long request, not many (see [HLD 4](../../01-scalability-building-blocks/01-load-balancing/README.md)).
+    * And an L7 balancer sees one long request, not many (see [HLD 4](../../01-scalability-building-blocks/02-load-balancing/README.md)).
 * **"Any web page can't hurt my socket server."**
   * The handshake can carry cookies (`rfc6455websocket`, §1.2).
   * A page on any origin can ask the browser to open the socket.
@@ -924,7 +924,7 @@ flowchart TD
 | Code | Where it appears here | Symptom on the on-sale | Guard |
 | :-: | :--- | :--- | :--- |
 | F1 | one fan-out bus carrying every seat update | its restart blinds every connected map | resync-from-snapshot path; more than one bus node ([HLD 11](../../03-distributed-systems-theory/03-distributed-transactions-consensus/README.md) for coordination) |
-| F2 | an L4 balancer may pin a busy orders instance's gRPC calls on one inventory instance (inference from `grpcblog2017balancing`) | one inventory pod saturates while others idle | L7 balancing or client-side balancing ([HLD 4](../../01-scalability-building-blocks/01-load-balancing/README.md)) |
+| F2 | an L4 balancer may pin a busy orders instance's gRPC calls on one inventory instance (inference from `grpcblog2017balancing`) | one inventory pod saturates while others idle | L7 balancing or client-side balancing ([HLD 4](../../01-scalability-building-blocks/02-load-balancing/README.md)) |
 | F3 | immediate retry after a poll timeout; every client reconnecting at once after a drop (`rfc6455websocket` §7.2.3) | the restarted service is knocked over again | randomised first delay, then exponential backoff ([HLD 15](../../05-resiliency-reliability-observability/01-resilience-patterns/README.md)); gRPC retry throttling (not configured in the chosen policy) |
 | F4 | gRPC call with no deadline; slow dependency holds orders threads (`grpcdocs2026deadlines`) | `POST /orders` hangs, payments starve | deadline on every call, propagated downstream |
 | F6 | the seat map lags by its staleness bound (≤ 0.5 s plus transit in design (c)); an SSE client missed events across a reconnect | a fan clicks a seat shown free that has sold | the server's `POST /holds` is authoritative and returns a conflict; resync on gap |
@@ -1011,7 +1011,7 @@ F5 (split brain) is not owned by this module: nothing here replicates state; see
   * 50 ÷ 1 s = **50 requests/s** against 100,000/s.
   * A factor of 100,000 ÷ 50 = **2,000** (derived from A6).
   * Assumes one origin fetch per expiry, with no stampede (many clients refetching an expired entry at once).
-    * That failure is owned by [HLD 5](../../01-scalability-building-blocks/02-distributed-caching/README.md).
+    * That failure is owned by [HLD 5](../../01-scalability-building-blocks/03-distributed-caching/README.md).
 * **Edge egress: unchanged at 2 GB/s.** The bytes still leave the caches (derived).
 
 **(c) SSE with batched deltas**

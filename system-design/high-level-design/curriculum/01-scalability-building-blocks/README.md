@@ -31,16 +31,18 @@ flowchart LR
 
 | # | Core Topic | Directory | Notes + Go demos |
 |---|------------|-----------|------------------|
-| 1 | **Load Balancing** | [`01-load-balancing/`](01-load-balancing/README.md) | L4 vs L7, Round Robin / Weighted / Least Connections / IP Hash / Consistent Hashing, health checks & graceful draining |
-| 2 | **Distributed Caching** | [`02-distributed-caching/`](02-distributed-caching/README.md) | Cache-Aside / Write-Through / Write-Behind / Refresh-Ahead, eviction (LRU/LFU/FIFO/TTL), pitfalls (breakdown, penetration, avalanche) + fixes |
+| 1 | **Monolith vs Microservices** | [`01-monolith-vs-microservices/`](01-monolith-vs-microservices/README.md) | One deployable unit vs many; deployment, scaling and discovery |
+| 2 | **Load Balancing** | [`02-load-balancing/`](02-load-balancing/README.md) | L4 vs L7, Round Robin / Weighted / Least Connections / IP Hash / Consistent Hashing, health checks & graceful draining |
+| 3 | **Distributed Caching** | [`03-distributed-caching/`](03-distributed-caching/README.md) | Cache-Aside / Write-Through / Write-Behind / Refresh-Ahead, eviction (LRU/LFU/FIFO/TTL), pitfalls (breakdown, penetration, avalanche) + fixes |
 
 Each core-topic directory contains:
 - a `README.md` — dense, exam-ready bullets with analogies for every subtopic in the phase's "Core Topics to Master" list;
-- a `code/` directory — runnable **Go** demonstrations (stdlib only), e.g. `cd 01-load-balancing/code && go run ./lb-algorithms`.
+- for load balancing and caching, a `code/` directory — runnable **Go** demonstrations (stdlib only), e.g. `cd 02-load-balancing/code && go run ./lb-algorithms`.
 
 ---
 
 ## Suggested reading order
 
-1. **Load Balancing** first — how requests reach the app tier.
-2. **Distributed Caching** — how the app tier stops re-reading the same data from the DB (and the pitfalls that break caches in production).
+1. **Monolith vs Microservices** first — what is being deployed and scaled.
+2. **Load Balancing** — how requests reach the app tier.
+3. **Distributed Caching** — how the app tier stops re-reading the same data from the DB (and the pitfalls that break caches in production).

@@ -95,7 +95,7 @@ flowchart TB
 * **"The port identifies the process."**
   * RFC 9293 says ports identify application services and multiplex flows; RFC 768's source port "indicates the port of the sending process" (`rfc9293tcp`, `rfc768udp`). A server port names a service endpoint, not a process: several processes can sit behind one service, and one process can hold many ports. Use "service endpoint" and you are right under both.
 
-> Where L4 vs L7 matters for **load balancers** (what each can see and route on) is owned by [HLD 4 · Load Balancing](../../01-scalability-building-blocks/01-load-balancing/README.md). Where DNS and CDNs sit before any of this starts is owned by [HLD 3 · Edge Infrastructure](../03-edge-infrastructure/README.md). This module only fixes the vocabulary.
+> Where L4 vs L7 matters for **load balancers** (what each can see and route on) is owned by [HLD 4 · Load Balancing](../../01-scalability-building-blocks/02-load-balancing/README.md). Where DNS and CDNs sit before any of this starts is owned by [HLD 3 · Edge Infrastructure](../03-edge-infrastructure/README.md). This module only fixes the vocabulary.
 
 > **Tradeoff (the ledger entry):** Speaking in OSI numbers (L4, L7) while reasoning in Internet-suite terms costs precision (QUIC and TLS fit no number cleanly); accepted because the transport-versus-application split is the one that drives every design decision here.
 

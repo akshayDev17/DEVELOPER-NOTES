@@ -73,7 +73,7 @@ Topology assumed by the worked examples (ours): static assets and the event page
 
 A concrete CDN, Akamai's, describes the same split: a mapping system translates the hostname into the address of an edge server close to the end user, and an edge server that lacks the content asks a parent cluster rather than the origin (`nygren2010akamai`). CloudFront describes the same path: DNS routes the viewer to a point of presence (POP), the POP checks its cache, and on a miss forwards the request to the origin (`awsdocs2026cloudfrontdelivery`).
 
-**Out of scope here, owned elsewhere.** How a load balancer spreads traffic across instances, and the Layer 4 versus Layer 7 distinction, belong to [HLD 4 · Load Balancing](../../01-scalability-building-blocks/01-load-balancing/README.md). Rate-limiting algorithms belong to [HLD 15 · Resilience Patterns](../../05-resiliency-reliability-observability/01-resilience-patterns/README.md). Cache semantics beyond the CDN (eviction, stampede, penetration, avalanche) belong to [HLD 5 · Distributed Caching](../../01-scalability-building-blocks/02-distributed-caching/README.md). HTTP versions and QUIC belong to [HLD 1](../01-network-protocols/README.md). This module uses their results and does not re-derive them.
+**Out of scope here, owned elsewhere.** How a load balancer spreads traffic across instances, and the Layer 4 versus Layer 7 distinction, belong to [HLD 4 · Load Balancing](../../01-scalability-building-blocks/02-load-balancing/README.md). Rate-limiting algorithms belong to [HLD 15 · Resilience Patterns](../../05-resiliency-reliability-observability/01-resilience-patterns/README.md). Cache semantics beyond the CDN (eviction, stampede, penetration, avalanche) belong to [HLD 5 · Distributed Caching](../../01-scalability-building-blocks/03-distributed-caching/README.md). HTTP versions and QUIC belong to [HLD 1](../01-network-protocols/README.md). This module uses their results and does not re-derive them.
 
 > **Tradeoff (the ledger entry):** Putting three stateful layers in front of the services costs three places where an old decision keeps running after you change it; accepted because without them every user pays cross-region latency and every request reaches the origin.
 
@@ -122,7 +122,7 @@ The record type for IPv6 addresses is outside the surveyed claims of this module
 ### Rules people get wrong
 
 * **"The TTL guarantees how long clients keep an answer."** It does not. "The TTL specifies a maximum time to live, not a mandatory time to live", and implementations may impose their own upper bound (`rfc2181clarify`). A measurement study also saw resolvers that cap TTLs, and notes that many recursive resolvers have minimum caching times of tens of seconds (`moura2019ttl`). A TTL is a ceiling that you set and that others may lower.
-* **"DNS round-robin is a load balancer."** It spreads first choice across addresses and nothing more. Without product-level health checks a dead address keeps being returned until the record changes and caches expire (`awsdocs2026r53simple`). Real load balancing is [HLD 4](../../01-scalability-building-blocks/01-load-balancing/README.md).
+* **"DNS round-robin is a load balancer."** It spreads first choice across addresses and nothing more. Without product-level health checks a dead address keeps being returned until the record changes and caches expire (`awsdocs2026r53simple`). Real load balancing is [HLD 4](../../01-scalability-building-blocks/02-load-balancing/README.md).
 * **"A CNAME works anywhere."** Not at a zone apex (see above).
 * **"Once I change the record, the change is live."** Your authoritative server is live. Every resolver that holds the old answer keeps serving it. "There is no method to remove cached DNS records" (`moura2019ttl`).
 
@@ -295,7 +295,7 @@ Two points that people reverse: `no-cache` does not mean "do not cache", it mean
 
 **Changing content that is already out there: invalidate or rename.** Invalidation removes a file from edge caches before it expires; the alternative is to serve a new version under a different name. The CloudFront guidance prefers versioned names for files that change, because a user may continue to see the old version from a cache the invalidation cannot reach: "the user has a version cached either locally or behind a corporate caching proxy" (`awsdocs2026cloudfrontinvalidation`).
 
-**The purge stampede.** When a popular object expires or is purged, many viewers can ask for it at once. CloudFront's *request collapsing* handles this at an edge location: when additional requests for the same object, with the same cache key, arrive before the response to the first request, CloudFront pauses them, and "sends the response from the original request to all the requests that it received while it was paused" (`awsdocs2026cloudfrontcollapse`). Collapsing is defined for requests with the same cache key, so a fragmented key multiplies the origin requests. Nginx's equivalent, `proxy_cache_lock`, is *off by default*; when on, "only one request at a time will be allowed to populate a new cache element" (`nginxdocs2026proxy`). Eviction policies and the general stampede, penetration and avalanche taxonomy are surveyed in [HLD 5](../../01-scalability-building-blocks/02-distributed-caching/README.md); this module cites only the edge's own mechanisms.
+**The purge stampede.** When a popular object expires or is purged, many viewers can ask for it at once. CloudFront's *request collapsing* handles this at an edge location: when additional requests for the same object, with the same cache key, arrive before the response to the first request, CloudFront pauses them, and "sends the response from the original request to all the requests that it received while it was paused" (`awsdocs2026cloudfrontcollapse`). Collapsing is defined for requests with the same cache key, so a fragmented key multiplies the origin requests. Nginx's equivalent, `proxy_cache_lock`, is *off by default*; when on, "only one request at a time will be allowed to populate a new cache element" (`nginxdocs2026proxy`). Eviction policies and the general stampede, penetration and avalanche taxonomy are surveyed in [HLD 5](../../01-scalability-building-blocks/03-distributed-caching/README.md); this module cites only the edge's own mechanisms.
 
 ### Rules people get wrong
 
@@ -340,11 +340,11 @@ flowchart LR
 * request 9 (`/unknown/x`) is `404` *after* the throttle has passed it, because the throttle runs before routing;
 * requests are numbered in arrival order; the routed `/users` requests are 1, 3, 4, 5, 8 and 10, and they alternate `user-svc-1` and `user-svc-2`; the round-robin pointer (one counter per route prefix) advances only when a request is routed to an instance, so the rejected request and the `404` for `/unknown/x` (which returns before load balancing) do not move it. The `/orders` requests are 2 and 11, both to `order-svc-1`.
 
-What the demo does not show: real TLS, real proxying, health checks, timeouts, retries or connection pools. Section 9 covers those, without a demo. The token-bucket algorithm's general theory and its alternatives are surveyed in [HLD 15](../../05-resiliency-reliability-observability/01-resilience-patterns/README.md), and round-robin and other balancing algorithms in [HLD 4](../../01-scalability-building-blocks/01-load-balancing/README.md); neither is re-derived here. For the gateway itself, the only claim made here is about placement: Amazon API Gateway states that it throttles with the token bucket algorithm and that throttles and quotas are "applied on a best-effort basis and should be thought of as targets rather than guaranteed request ceilings" (`awsdocs2026throttle`).
+What the demo does not show: real TLS, real proxying, health checks, timeouts, retries or connection pools. Section 9 covers those, without a demo. The token-bucket algorithm's general theory and its alternatives are surveyed in [HLD 15](../../05-resiliency-reliability-observability/01-resilience-patterns/README.md), and round-robin and other balancing algorithms in [HLD 4](../../01-scalability-building-blocks/02-load-balancing/README.md); neither is re-derived here. For the gateway itself, the only claim made here is about placement: Amazon API Gateway states that it throttles with the token bucket algorithm and that throttles and quotas are "applied on a best-effort basis and should be thought of as targets rather than guaranteed request ceilings" (`awsdocs2026throttle`).
 
 ### Rules people get wrong
 
-* **"A gateway and a load balancer are the same box."** They are different functions that are often deployed together. The gateway's distinct job is policy and routing at the API surface; the balancing job is [HLD 4](../../01-scalability-building-blocks/01-load-balancing/README.md).
+* **"A gateway and a load balancer are the same box."** They are different functions that are often deployed together. The gateway's distinct job is policy and routing at the API surface; the balancing job is [HLD 4](../../01-scalability-building-blocks/02-load-balancing/README.md).
 * **"Envoy is a sidecar and Nginx is a gateway."** Both are general proxies that can be run at the edge or beside services; Envoy's own page describes both uses, the front/edge proxy and the service-to-service mesh (`envoydocs2026whatis`).
 * **"Put policy in the gateway and the services stay simple."** True for cross-cutting policy: the offloading pattern says it "simplifies application development by centralizing cross-cutting concerns" (`azuredocs2026gatewayoffloading`), at the cost of making the gateway a shared dependency (next section).
 
@@ -365,6 +365,22 @@ The module's gateway is generic. Where this section quotes Nginx's defaults, tho
 **Status codes the gateway emits.** A gateway reports upstream trouble as `502` ("received an invalid response from an inbound server"), `504` ("did not receive a timely response from an upstream server"), or `503` (temporarily unable to handle the request, optionally with `Retry-After`) (`rfc9110semantics`). It reports throttling as `429` (`rfc6585status`).
 
 **Who the client is.** Once a proxy sits between client and service, the service sees the proxy's address. The standard `Forwarded` header lets proxies disclose the original address, but it "cannot be relied upon to be correct, as it may be modified, whether mistakenly or for malicious reasons, by every node on the way to the server, including the client making the request" (`rfc7239forwarded`). A rate limit keyed on a client address taken from a header the client can set is bypassable (inference; the header's untrustworthiness is the RFC's).
+
+**What a JWT is.**
+
+- A compact way to carry **claims** (facts such as who the user is) as a JSON object (`rfc7519jwt`).
+  - The suggested pronunciation is "jot" (`rfc7519jwt`).
+- The claims are placed in a signed (JWS) or encrypted (JWE) structure (`rfc7519jwt`).
+  - The text form is base64url parts separated by periods (`rfc7519jwt`).
+  - The common signed form has three: header, payload, signature.
+- **Signed is not secret**
+  - Anyone holding a signed token can decode and read its payload.
+  - So never put a password or other secret in it.
+- **Compared with a session ID** (our summary)
+  - Session ID: the server stores the session and looks it up on each request.
+  - JWT: the server checks the signature and needs no stored session.
+  - The price: a token is hard to revoke before it expires.
+- The client can keep it in a cookie or in browser local storage.
 
 **Authentication at the edge, and what the services may assume.** A gateway can handle authentication "on behalf of backend services" (`azuredocs2026gatewayoffloading`). For JSON Web Tokens (JWTs), the relying party "MUST validate the audience value" when one issuer issues tokens for several relying parties (`rfc8725jwt`), and expiry checks can allow a small leeway, "usually no more than a few minutes", for clock skew (`rfc7519jwt`). Two consequences. First, a gateway whose clock drifts beyond that leeway accepts or rejects tokens wrongly (F9, listed under Failure modes below). Second, the common belief that "services trust the edge and never re-verify" is contested; see the disagreements section.
 
@@ -422,7 +438,7 @@ Resolvers that raise a very low TTL to their own minimum make the 60 s row of th
 
 (This is an upper bound: it assumes every resolver is asked continuously.) **Assumption (ours):** the authoritative DNS provider can absorb these rates; no source gives its capacity. Given that assumption, the cost of a short TTL for this name is not capacity but the exposure of the section 3 table. If the DNS provider is unreachable, cached answers keep the name resolving for up to one TTL, which is the resilience `moura2019ttl` attributes to longer TTLs; beyond that, only resolvers that serve stale answers (`rfc8767servestale`) keep resolving.
 
-* **One decision (ours), for the design exercise to test:** TTL 300 s on `tickets.example`, 60 s lowered at least 300 s before a planned migration (`rfc1034concepts` procedure; the 60 s value is ours, below the study's 5-minute figure for DNS-based load balancing, and the study gives no figure for migrations), 10 s health-check interval with threshold 3, and no serve-stale benefit counted in the 330 s figure. The 300 s TTL governs unplanned failover, so the worst case is about 330 s. The 60 s TTL applies only in the window before a planned migration. A multi-region design that could remove the wait is a load-balancing or anycast question, and this module does not count on anycast convergence (no source gives a time) ([HLD 4](../../01-scalability-building-blocks/01-load-balancing/README.md)).
+* **One decision (ours), for the design exercise to test:** TTL 300 s on `tickets.example`, 60 s lowered at least 300 s before a planned migration (`rfc1034concepts` procedure; the 60 s value is ours, below the study's 5-minute figure for DNS-based load balancing, and the study gives no figure for migrations), 10 s health-check interval with threshold 3, and no serve-stale benefit counted in the 330 s figure. The 300 s TTL governs unplanned failover, so the worst case is about 330 s. The 60 s TTL applies only in the window before a planned migration. A multi-region design that could remove the wait is a load-balancing or anycast question, and this module does not count on anycast convergence (no source gives a time) ([HLD 4](../../01-scalability-building-blocks/02-load-balancing/README.md)).
 
 ### B. The purge, with and without collapsing
 
@@ -594,4 +610,4 @@ None for this module.
 **Demos.** `gofmt -l .` clean; `go vet ./...` ok; `go run ./dns-ttl`, `./cdn-cache` and `./api-gateway` each exit 0. Printed numbers match the text: DNS TTL 30 gives 6 queries, 5 hits and a new address first seen at t=70; TTL 300 gives 2 queries, 9 hits and t=310; CDN gives 13 requests, 7 hits, 6 origin fetches, 53.8 % and 51.5 ms; gateway gives 8 × `200`, `429` at request 6, `401` and `404`.
 
 **Previous module:** [HLD 2 · Communication Paradigms](../02-communication-paradigms/README.md)
-**Next module:** [HLD 4 · Load Balancing](../../01-scalability-building-blocks/01-load-balancing/README.md)
+**Next module:** [HLD 4 · Load Balancing](../../01-scalability-building-blocks/02-load-balancing/README.md)

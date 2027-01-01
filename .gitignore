@@ -1,6 +1,8 @@
 deve*
 !development-strategies/
 !development-strategies/**
+!developer-tools/
+!developer-tools/**
 *.aux
 *.toc
 *.out

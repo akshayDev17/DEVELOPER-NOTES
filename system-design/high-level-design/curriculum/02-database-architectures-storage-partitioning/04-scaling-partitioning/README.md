@@ -143,7 +143,7 @@
   | A hot *range* (monotonic keys, today's timestamps) | **Split the hot shard** / compound key | Change the shard key |
 
 - **Orthogonal to the placement function**: ring, vnodes, jump hash and mod-N all place a *key* on one node, so none of them spreads *one key's requests*. Mitigations therefore live **above** placement. The one difference: a ring can add or move a node's arcs to shed a hot range, while [jump consistent hash](#jump-consistent-hash) has no weights and can only grow at the end — so with jump hash, hot keys must be handled by caching, replication or salting, never by moving ranges.
-- **Not to be confused with** a *hot-key expiry stampede* (a cached hot key expires and many readers miss at once) — that is a cache-coherence problem, covered under [distributed caching](../../01-scalability-building-blocks/02-distributed-caching/README.md).
+- **Not to be confused with** a *hot-key expiry stampede* (a cached hot key expires and many readers miss at once) — that is a cache-coherence problem, covered under [distributed caching](../../01-scalability-building-blocks/03-distributed-caching/README.md).
 - **Resharding/rebalancing** (see below) and **consistent hashing** are the systemic answers — the move-cost problem is exactly what consistent hashing was invented to minimize.
 
 ### Resharding & Rebalancing<a name="resharding"></a>

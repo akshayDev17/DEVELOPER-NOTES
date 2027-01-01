@@ -117,7 +117,7 @@ Across the **32 solved problems**, the tools sort by how often a fork retrieves 
 | [`BM25` / PageRank](../curriculum/02-database-architectures-storage-partitioning/03-database-types/README.md#bm25) | L3 | ~5 | every relevance / authority ranking |
 | [Anti-entropy / Merkle tree](../curriculum/02-database-architectures-storage-partitioning/04-scaling-partitioning/README.md#anti_entropy) | L3 | ~4 | every efficient divergence reconciliation |
 | **L4 — Strategy & pattern** | | | |
-| [Caching (cache-aside)](../curriculum/01-scalability-building-blocks/02-distributed-caching/README.md#cache-aside-lazy-loading) | L4 | ~26 | every hot path |
+| [Caching (cache-aside)](../curriculum/01-scalability-building-blocks/03-distributed-caching/README.md#cache-aside-lazy-loading) | L4 | ~26 | every hot path |
 | [Sharding](../curriculum/02-database-architectures-storage-partitioning/04-scaling-partitioning/README.md#sharding-horizontal-partitioning) | L4 | ~21 | every scale-out |
 | [Fan-out (on write vs read)](../curriculum/04-asynchronous-processing/01-message-brokers/README.md#fan_out) | L4 | ~17 | every one-to-many materialization |
 | [Replication](../curriculum/02-database-architectures-storage-partitioning/04-scaling-partitioning/README.md#replication) | L4 | ~13 | every durability / availability |
@@ -126,7 +126,7 @@ Across the **32 solved problems**, the tools sort by how often a fork retrieves 
 | [Rate limiting](../curriculum/05-resiliency-reliability-observability/01-resilience-patterns/README.md#token_bucket) | L4 | ~9 | every abuse / throttle |
 | [Circuit breaker / retry / backoff](../curriculum/05-resiliency-reliability-observability/01-resilience-patterns/README.md#1-circuit-breaker-closed-open-half-open) | L4 | ~9 | every dependency failure |
 | **L5 — System & service** | | | |
-| [`Redis`](../curriculum/01-scalability-building-blocks/02-distributed-caching/README.md#redis) | L5 | ~22 | the cache / counter / lock store |
+| [`Redis`](../curriculum/01-scalability-building-blocks/03-distributed-caching/README.md#redis) | L5 | ~22 | the cache / counter / lock store |
 | [Apache `Kafka`](../curriculum/04-asynchronous-processing/01-message-brokers/README.md#kafka) | L5 | ~17 | the async backbone |
 | [`CDN`](../curriculum/00-networking-foundations/03-edge-infrastructure/README.md#6-cdn-caches-at-points-of-presence) | L5 | ~14 | the edge for bytes |
 | [Elasticsearch (search engine)](../curriculum/02-database-architectures-storage-partitioning/03-database-types/README.md#7-search-engines-elasticsearch-opensearch) | L5 | ~8 | the search index |

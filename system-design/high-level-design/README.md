@@ -114,6 +114,8 @@ flowchart LR
 ```
 
 #### Core Topics to Master
+0. **Monolith vs Microservices** ([notes](curriculum/01-scalability-building-blocks/01-monolith-vs-microservices/README.md)):
+   - Deployment risk, independent scaling, complexity and service discovery.
 1. **Load Balancing**:
    - **Layer 4 vs Layer 7**: Transport-level IP/Port hashing vs Application-level URL/Header inspection.
    - **Algorithms**: Round Robin, Weighted Round Robin, Least Connections, IP Hash, Consistent Hashing.

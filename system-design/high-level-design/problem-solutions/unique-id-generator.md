@@ -47,7 +47,7 @@ Three things to hold: **globally unique**, **roughly time-sortable** (for indexi
 - **Central coordinator (ticket server)** → one counter hands out every ID: perfectly unique, perfectly ordered, trivially correct. But it is a **bottleneck** (every write asks it first) and a **single point of failure** (if it dies, *no* ID can be minted anywhere).
 - **Many independent workers** → no coordinator, so no bottleneck and no SPOF — but now "unique" is *my* problem, because two workers could mint the same ID.
 
-🧰 **Retrieve: ticket server (central counter) [L4]** — the named "one place mints everything" approach, usually a database auto-increment or a [Redis `INCR`](../curriculum/01-scalability-building-blocks/02-distributed-caching/README.md#redis) [L1]. It is a strategy chosen among alternatives, and it is exactly the thing this problem exists to get away from: correct, but a coordinator.
+🧰 **Retrieve: ticket server (central counter) [L4]** — the named "one place mints everything" approach, usually a database auto-increment or a [Redis `INCR`](../curriculum/01-scalability-building-blocks/03-distributed-caching/README.md#redis) [L1]. It is a strategy chosen among alternatives, and it is exactly the thing this problem exists to get away from: correct, but a coordinator.
 
 <details>
 <summary>🧰 ticket server (central counter) — what it is</summary>
