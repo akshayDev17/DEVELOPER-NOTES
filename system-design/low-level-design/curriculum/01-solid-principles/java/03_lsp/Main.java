@@ -1,6 +1,6 @@
 /*
  * LSP: code written against a type must keep working when given ANY subtype.
- * The compiler checks signatures (see OOP section 2); LSP is about BEHAVIOUR, which it cannot check.
+ * The compiler checks signatures (see OOP section 5); LSP is about BEHAVIOUR, which it cannot check.
  *
  * Example 1 (Bird/Penguin): a subtype that cannot do what the base type promises.
  * Example 2 (Rectangle/Square): a subtype that breaks an assumption clients rely on.

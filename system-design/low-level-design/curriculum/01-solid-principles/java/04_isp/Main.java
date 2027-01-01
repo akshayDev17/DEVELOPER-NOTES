@@ -4,7 +4,7 @@
  * Before: one fat Machine interface. A print-only client depends on scan() and fax(), and the
  *         simple printer is forced to implement them (here by throwing, which is also an LSP violation).
  * After:  Printable / Scannable / Faxable. Each class and each client names only what it needs.
- *         Interface names are capabilities (see OOP section 5), not IPrinter-style prefixes.
+ *         Interface names are capabilities (see OOP section 3), not IPrinter-style prefixes.
  *
  * Run:  javac -d out Main.java && java -cp out Main
  */

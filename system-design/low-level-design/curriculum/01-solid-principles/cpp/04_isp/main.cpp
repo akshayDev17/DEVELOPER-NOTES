@@ -8,7 +8,7 @@
  *
  * THE FIX
  *   Printable / Scannable / Faxable. Each class and each client names only what it needs.
- *   Names are capabilities (see OOP section 5), not IPrinter-style prefixes.
+ *   Names are capabilities (see OOP section 3), not IPrinter-style prefixes.
  *
  * C++ DETAIL
  *   * No `interface` keyword: each role is a class of pure virtual functions only.
