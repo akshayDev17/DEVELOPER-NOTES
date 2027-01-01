@@ -100,7 +100,7 @@
   - **push-based delivery** — solves the polling dilemma: the engine notifies workers, nobody hammers an empty table
   - **claim leases, automatically reclaimed** — solves "who resets the row if the claiming worker dies?" — the engine tracks claim ownership and reclaims abandoned claims after a configured lease duration
   - **failure lifecycle baked in — retry count → backoff → dead-letter** — on failure: increment retry count, wait an (exponentially growing) delay before redelivery, after N failures route to a separate dead-letter queue for humans; solves the hand-built list
-  - **multiple named queues, each with its own workers and policies** — different kinds of work (email, analytics, inventory) need their own lines, their own worker pools, their own retry/backoff rules, and the ability to scale independently
+  - **multiple named queues, each with its own workers and policies** — different kinds of work (email, inventory, fraud) need their own lines, their own worker pools, their own retry/backoff rules, and the ability to scale independently
   - **operational concerns — handled by the engine; exact design choices are implementation-level, not protocol-level:**
     - queue capacity limits with overflow policies (drop oldest, reject new, dead-letter)
     - persistence modes (in-memory, disk-spill, fully durable on write)
@@ -144,16 +144,16 @@
           - notice how completely different systems consume that exact same fact:
             - **Email Service:** consumes the fact to email the customer a receipt
             - **Inventory Service:** consumes the same fact to decrement warehouse stock
-            - **Analytics / Fraud Service:** consumes the same fact to update fraud risk models and dashboards
+            - **Fraud Service:** consumes the same fact to update its risk models and dashboards
           - the publisher shouldn't command these services; it simply announces a fact of reality: **an event**
         - **How the current setup (Client + L7 QELB + QE with HTTP) fails to handle an event:**
           <details>
           <summary>Why L7 1-to-1 routing breaks on broadcast facts</summary>
 
           - the L7 QELB model is fundamentally 1-to-1 (one HTTP request targets one URL, landing in one queue)
-          - to share an event, the client is forced to loop and make multiple calls: `POST /email`, `POST /inventory`, `POST /analytics`
+          - to share an event, the client is forced to loop and make multiple calls: `POST /email`, `POST /inventory`, `POST /fraud`
           - **brittle coupling:** Checkout must maintain a hardcoded registry of every service that cares about an order; when Marketing launches Loyalty Points tomorrow ($X \rightarrow X+1$), engineers must edit and redeploy Checkout code
-          - **partial failure risk:** if the client succeeds on Email and Inventory but crashes or times out before Analytics, the system is left in an inconsistent split state
+          - **partial failure risk:** if the client succeeds on Email and Inventory but crashes or times out before Fraud, the system is left in an inconsistent split state
 
           </details>
         - **What is truly needed to handle an event (germinating AMQP concepts):**
@@ -166,7 +166,7 @@
           - **dynamic subscription:** adding a new consumer (or retiring an old one) should just mean attaching or removing a queue at the broker — with zero code changes or redeployments to the publisher
 
           </details>
-      - <a id="problem-content-routing"></a>*"what if the routing decision depends on the message body (orders above $1,000 → a manual fraud-review queue), not the URL?"* → QELB only sees URL/headers; the QES sees opaque bytes — no content-based routing
+      - <a id="problem-content-routing"></a>*"what if the routing decision depends on the message body (orders above $1,000 → a manual fraud-review queue), not the URL?"* → QELB only sees URL/headers; the QES sees opaque bytes — neither can read the amount, so no content-based routing
       - <a id="problem-logical-destinations"></a>*"what if I want to publish to a logical name ('order-events') and let the broker decide which queue(s) it maps to today?"*
         - **the URL IS the destination:** in this HTTP model, hitting `POST /email-service` physically dictates the queue created on disk (`queue_email-service`); the publisher is directly married to the physical layout of the consumer
         <details>
@@ -196,9 +196,9 @@
     - forwarder throttles on **503 from svc1's LB** — backpressure propagates naturally
     - **but natural follow-up thoughts here also have no answer inside this model:**
       - <a id="problem-consumer-prefetch"></a>*"can svc1's workers tell the QES 'I can handle at most 5 at a time, don't send more until I ack some'?"* → services are HTTP endpoints; they have no channel to the QES to express concurrency limits — the forwarder dictates it unilaterally; no consumer-side prefetch
-      - <a id="problem-explicit-ack"></a>*"can svc1 ack ONLY after actually finishing the work, rather than at HTTP-response time?"*
+      - <a id="problem-explicit-ack"></a>*"can svc1 ack ONLY after actually finishing the work, rather than at HTTP-response time?"* → in this design the 2xx *is* the ack: hold it back through a long job and the call times out or the lease expires; send it early and the message is deleted before the work is done
         <details>
-        <summary>Why HTTP Double-ACK hits the Two Generals' Problem and how AMQP solves it</summary>
+        <summary>Why HTTP Double-ACK hits the Two Generals' Problem and what AMQP does about it</summary>
 
         - **Attempting a "Double ACK" over HTTP (and why it breaks):**
           - Ack 1: Worker sends `200 OK {"status": "RECEIVED"}`; forwarder starts a lease timer
@@ -212,7 +212,7 @@
           - the worker keeps **one persistent TCP connection** to the broker
           - the broker pushes the message down the pipe
           - when the worker finishes 10 seconds later, it sends a single 21-byte frame back up the same pipe: `basic.ack(delivery_tag=42)`
-          - clean, stateful, and bidirectional on a single socket — zero ambiguous reverse HTTP calls
+          - clean, stateful, and bidirectional on a single socket — zero ambiguous reverse HTTP calls; not a cure, though: if the connection drops before the ack arrives, the broker redelivers the message, so a worker must still tolerate a repeat
 
         </details>
       - <a id="problem-consumer-lifecycle"></a>*"can svc1's worker say 'I'm shutting down gracefully, stop assigning me more'?"*
@@ -244,7 +244,7 @@
         </details>
   - **Horizontal scaling of a hot service:**
     - svc1's queue too hot for one QES's capacity → **shard by request-key hash**: `queue_svc1_shard0` on QES1, `queue_svc1_shard1` on QES2, etc.
-    - QELB extends its consistent hash to include shard-selection (hash of request body or a header)
+    - QELB extends its consistent hash to include shard-selection (hash of a key the publisher puts in a header, such as the order number)
     - each shard behaves as an independent queue with its own forwarder pool
     - combined throughput scales linearly with shard count
     - known trade-off (not a hole — a cost you accept): FIFO ordering is preserved **per shard**, not globally across svc1 — acceptable for most workloads, unacceptable for ones that need strict total order across all svc1 traffic
@@ -252,9 +252,9 @@
   - **publisher confirms** — the broker explicitly confirms durability contracts (e.g. `basic.ack` on quorum write); solves [HTTP 2xx's inability to express whether a ticket is in transient RAM, on disk, or replicated](#problem-durability-levels)
   - **broker-managed fan-out** — the broker duplicates a single published event into multiple independent subscriber queues simultaneously; solves [the client having to loop and POST to every department separately](#problem-fanout)
   - **logical-to-physical routing (Exchanges + Bindings)** — publishers emit to an abstract exchange, and dynamic rules wire it to physical queues; solves [consumer internal upgrades (v1 → v2) and priority rerouting leaking into publisher code](#problem-logical-destinations)
-  - **content-based routing** — the broker inspects message metadata/attributes to decide the destination; solves [QELB's blindness to payload bodies](#problem-content-routing)
+  - **content-based routing** — the broker reads the routing key and headers, where the publisher puts the facts that matter, to decide the destination (the body stays opaque to it too); solves [QELB's blindness to payload bodies](#problem-content-routing)
   - **consumer-driven prefetch (`basic.qos`)** — workers tell the broker "push at most N unacked messages at a time"; solves [QES forwarders overwhelming heavy worker processes into cascading OOM crashes](#problem-consumer-prefetch)
-  - **stateful bidirectional ACK (`basic.ack`) over a persistent socket** — the worker holds one TCP connection and ACKs only upon actual task completion; solves [HTTP's Double-ACK failure and the Two Generals' Problem](#problem-explicit-ack)
+  - **stateful bidirectional ACK (`basic.ack`) over a persistent socket** — the worker holds one TCP connection and ACKs only upon actual task completion; removes [HTTP's fragile second call](#problem-explicit-ack) (the Two Generals' Problem itself stays: a dropped connection means a redelivery, never a silent loss)
   - **protocol-level consumer lifecycle (`basic.cancel`)** — worker signals instant, graceful detachment before finishing in-flight jobs; solves [L7 LB health-check polling lag, 503 retry storms, and false dead-lettering during deploys](#problem-consumer-lifecycle)
   - **broker-side subscription filtering** — unneeded messages never enter the worker's queue; solves [FIFO head-of-line blocking and storage-engine pointer corruption](#problem-subscription-selectors)
   - **This is the Message Broker (and the wire protocol it speaks is AMQP).**
@@ -310,7 +310,7 @@
     - every frame, method, and header derived in [M2](../m2-framing/README.md) through [M9](../m9-confirms/README.md) exists solely to give physical wire reality to the broker architecture derived above
     - [M2](../m2-framing/README.md) starts cutting the bytes
 
-The developer on the checkout team (writing `OrderSvc`, a user of your AMQP solution) writes only this:
+The developer on the checkout team (writing `OrderSvc`, a user of your AMQP solution) writes only this (the `orders` exchange and its binding to `email_tasks` were set up beforehand):
 
 ```python
 channel = connection.open_channel(1)

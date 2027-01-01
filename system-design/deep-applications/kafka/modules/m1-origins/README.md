@@ -58,7 +58,7 @@
     - <a id="problem-ack-bookkeeping"></a>**every delivery is an expensive bookkeeping state machine.** 
       - Each of those deliveries gets a `delivery-tag`, sits in an unacked tracking ledger, waits for a `basic.ack` frame over TCP, and is then deleted from storage — [AMQP 0-9-1 M8 §2 Settling the delivery](../../../amqp-0-9-1/modules/m8-consuming/README.md#2-settling-the-delivery--basicack-basicnack-basicreject). 
       - **The CPU bottleneck is NOT streaming raw bytes over the wire — it is managing per-message state.**
-        - Streaming 200 MB/s of raw bytes over network sockets is straightforward for OS kernels using DMA.
+        - Streaming 200 MB/s of raw bytes over network sockets (200,000 events/second at an assumed 1 KB each; the sample record in §2 is smaller still) is straightforward for OS kernels using DMA.
         - What chokes the broker is executing 4 separate state mutations for every single (message, reader) pair: `Enqueue` → `Deliver` (assign `delivery-tag`, insert into unacked tracking table) → `ACK` (lookup tag in table, remove entry) → `Delete` (update queue pointers, schedule disk/RAM garbage collection).
         - At 600,000 deliveries per second, that requires **2.4 million random memory and index updates per second**.
         - The broker's cost grows as **`events × readers`**, turning a 200,000 msg/sec input stream into millions of state updates that starve the CPU and disk indexes.
@@ -90,7 +90,7 @@
     - in the queue, "how far did the feed builder get?" was a *set*: which deliveries are unacked, which tags are outstanding, which messages were requeued
     - in a log, nothing moves and the reader reads in order — so if it has processed offset 1041, then it has processed everything at or before 1041
     - so "how far did I get" is **one integer: the offset of the next event to read** — 1042
-    - 4 readers = **4 integers**, instead of 800,000 state changes per second. A fifth reader costs the system one more integer.
+    - 4 readers = **4 integers**, instead of 800,000 queue entries per second to create, track and delete. A fifth reader costs the system one more integer.
       <details>
       <summary>What this costs — the queue features that one number cannot express</summary>
 
@@ -207,13 +207,13 @@ We replace the queue engine model entirely with a **Log Engine** built on these 
       - **Uncommitted Appends:** Output record batches and consumer offset commits are written to their target partition logs and tagged as uncommitted.
       - **Two-Phase Commit (2PC):** Upon completing the batch, the client requests a commit (`endTransaction`). The coordinator appends a control marker (`COMMIT` or `ABORT`) to every affected partition log (including output data topics and `__consumer_offsets`).
         - (A control batch is a system marker written directly into the log file containing no user data, acting as an in-log `COMMIT` or `ABORT` bookmark for downstream readers).
-      - **Consumer Isolation (`read_committed`):** Downstream readers configured with `isolation.level = read_committed` buffer uncommitted batches in memory and emit records only after a `COMMIT` marker is read. If an `ABORT` marker is read, data batches are discarded and the consumer offset commit is rolled back, allowing a restarted processor to resume cleanly from its last committed offset.
+      - **Consumer Isolation (`read_committed`):** Downstream readers configured with `isolation.level = read_committed` never see an undecided transaction: the broker serves them only up to the **last stable offset**, the point before the first transaction that is still open. Once the `COMMIT` marker is written, that point moves forward and the records are delivered. If an `ABORT` marker is written instead, the broker sends the list of aborted transactions along with the data and the reader drops those batches; the consumer offset commit is discarded too, allowing a restarted processor to resume cleanly from its last committed offset.
     - **worked example (`page-count-processor-1`):**
       - **The Actors & Step-by-Step Flow:**
         - **Consumer Worker (`page-count-processor-1`):** Stream processor application executing the loop: Step 1 (Fetch raw click from Broker A) → Step 2 (Compute total count `4500 + 1 = 4501` in CPU/RAM) → Step 3 (Produce output count to Broker B) → Step 4 (Send offset commit to Broker C).
         - **Broker A (Leader of `page-views-3`):** Host for partition 3 of `page-views` (the raw input page-click stream). Reads offset 1041 from `page-views-3.log` on disk and streams the bytes to the worker.
         - **Broker B (Leader of `view-counts-1`):** Host for partition 1 of `view-counts` (the processed output total-views stream). Receives the output count from the worker, appends it as an uncommitted batch (`PID=101, epoch=1`) to `view-counts-1.log` on disk, and replicates it.
-        - **Broker C (Leader of `__consumer_offsets-17`):** Host for partition 17 of `__consumer_offsets` (the internal position log). Receives the offset commit record `(group="count-app", partition=3, offset=1041)`, appends it as an uncommitted batch to `__consumer_offsets-17.log` on disk, and replicates it.
+        - **Broker C (Leader of `__consumer_offsets-17`):** Host for partition 17 of `__consumer_offsets` (the internal position log). Receives the offset commit record `(group="count-app", partition=3, offset=1042)` — the *next* offset to read, now that 1041 is processed — appends it as an uncommitted batch to `__consumer_offsets-17.log` on disk, and replicates it.
 
 #### Happy Path (Commit)
 Processor calls `endTransaction(COMMIT)`. The Coordinator writes a `COMMIT` marker to its log and appends `COMMIT` control batches to `view-counts-1` and `__consumer_offsets-17`. Readers of `view-counts-1` (such as a front-end client displaying page view counts) configured with `isolation.level = read_committed` see `COMMIT` and deliver `count = 4501` to the app.
@@ -226,15 +226,15 @@ Inside view-counts-1.log (Output Data Log File):
 Offset | Batch Type      | Transaction Header         | Data Payload / Action
 ───────┼─────────────────┼────────────────────────────┼─────────────────────────────────────────────────
 0..99  | [Data Batch]    | non-transactional          | (old committed counts: 4498, 4499, 4500)
-100    | [Data Batch]    | PID=101, epoch=1           | count = 4501  ◄── [UNCOMMITTED: Held in RAM by reader]
-101    | [CONTROL BATCH] | PID=101, CONTROL = COMMIT  | ◄── [COMMIT MARKER: Reader releases offset 100 to App!]
+100    | [Data Batch]    | PID=101, epoch=1           | count = 4501  ◄── [UNCOMMITTED: broker does not serve it to read_committed readers]
+101    | [CONTROL BATCH] | PID=101, CONTROL = COMMIT  | ◄── [COMMIT MARKER: offset 100 can now be read]
 
 Inside __consumer_offsets-17.log (Position Log File):
 Offset | Batch Type      | Transaction Header         | Data Payload / Action
 ───────┼─────────────────┼────────────────────────────┼─────────────────────────────────────────────────
-0..49  | [Data Batch]    | non-transactional          | (old committed position: page-views-3 -> offset 1040)
-50     | [Data Batch]    | PID=101, epoch=1           | page-views-3 -> offset 1041  ◄── [UNCOMMITTED]
-51     | [CONTROL BATCH] | PID=101, CONTROL = COMMIT  | ◄── [COMMIT MARKER: Position 1041 is officially active!]
+0..49  | [Data Batch]    | non-transactional          | (old committed position: page-views-3 -> offset 1041)
+50     | [Data Batch]    | PID=101, epoch=1           | page-views-3 -> offset 1042  ◄── [UNCOMMITTED]
+51     | [CONTROL BATCH] | PID=101, CONTROL = COMMIT  | ◄── [COMMIT MARKER: next offset to read is now 1042]
 ```
 
 </details>
@@ -252,15 +252,15 @@ Inside view-counts-1.log (Output Data Log File):
 Offset | Batch Type      | Transaction Header         | Data Payload / Action
 ───────┼─────────────────┼────────────────────────────┼─────────────────────────────────────────────────
 0..99  | [Data Batch]    | non-transactional          | (old committed counts: 4498, 4499, 4500)
-100    | [Data Batch]    | PID=101, epoch=1           | count = 4501  ◄── [UNCOMMITTED: Held in RAM by reader]
-101    | [CONTROL BATCH] | PID=101, CONTROL = ABORT   | ◄── [ABORT MARKER: Reader DISCARDS offset 100 from RAM!]
+100    | [Data Batch]    | PID=101, epoch=1           | count = 4501  ◄── [UNCOMMITTED: broker does not serve it to read_committed readers]
+101    | [CONTROL BATCH] | PID=101, CONTROL = ABORT   | ◄── [ABORT MARKER: reader is told to drop offset 100]
 
 Inside __consumer_offsets-17.log (Position Log File):
 Offset | Batch Type      | Transaction Header         | Data Payload / Action
 ───────┼─────────────────┼────────────────────────────┼─────────────────────────────────────────────────
-0..49  | [Data Batch]    | non-transactional          | (old committed position: page-views-3 -> offset 1040)
-50     | [Data Batch]    | PID=101, epoch=1           | page-views-3 -> offset 1041  ◄── [UNCOMMITTED]
-51     | [CONTROL BATCH] | PID=101, CONTROL = ABORT   | ◄── [ABORT MARKER: Offset 50 discarded! Active stays 1040]
+0..49  | [Data Batch]    | non-transactional          | (old committed position: page-views-3 -> offset 1041)
+50     | [Data Batch]    | PID=101, epoch=1           | page-views-3 -> offset 1042  ◄── [UNCOMMITTED]
+51     | [CONTROL BATCH] | PID=101, CONTROL = ABORT   | ◄── [ABORT MARKER: record 50 discarded, next to read stays 1041]
 ```
 
 </details>
