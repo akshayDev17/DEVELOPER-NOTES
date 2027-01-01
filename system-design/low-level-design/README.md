@@ -11,7 +11,7 @@
 3. [Coursework Modules](#3-coursework-modules)
    - [Phase 0: OOP Foundations & Class Relationships](#phase-0-oop-foundations--class-relationships)
    - [Phase 1: SOLID Principles & Clean Code](#phase-1-solid-principles--clean-code)
-   - [Phase 2: UML Modeling & Visual Architecture](#phase-2-uml-modeling--visual-architecture)
+   - [Phase 2: Composition over Inheritance](#phase-2-composition-over-inheritance)
    - [Phase 3: Gang of Four (GoF) Design Patterns](#phase-3-gang-of-four-gof-design-patterns)
    - [Phase 4: Concurrency, Thread-Safety & State Synchronization](#phase-4-concurrency-thread-safety--state-synchronization)
    - [Phase 5: Schema Design, API Contracts & Clean Architecture](#phase-5-schema-design-api-contracts--clean-architecture)
@@ -31,7 +31,7 @@
 flowchart TD
     LLD["<b>What is Low-Level Design (LLD)?</b><br/>Object-Oriented Design & Machine Coding"]
     
-    LLD --> OOP["<b>1. Object-Oriented Pillars & UML</b><br/>• Abstraction & Encapsulation<br/>• Composition vs Inheritance<br/>• Class & Sequence Diagrams"]
+    LLD --> OOP["<b>1. Object-Oriented Pillars</b><br/>• Abstraction & Encapsulation<br/>• Composition vs Inheritance<br/>• Class Relationships"]
     LLD --> SOLID["<b>2. SOLID & Clean Principles</b><br/>• SRP, OCP, LSP, ISP, DIP<br/>• DRY, KISS & YAGNI<br/>• Clean Architecture"]
     LLD --> DP["<b>3. Design Patterns & Modularity</b><br/>• Creational (Factory, Builder)<br/>• Structural (Adapter, Decorator)<br/>• Behavioral (Strategy, Observer, State)"]
     LLD --> CONC["<b>4. Concurrency & State Safety</b><br/>• Race Conditions & Critical Sections<br/>• Reentrant & ReadWrite Locks<br/>• Thread-Safe Collections"]
@@ -57,7 +57,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     P0["<b>Phase 0</b><br/>OOP Foundations & Class Relationships"] --> P1["<b>Phase 1</b><br/>SOLID Principles & Clean Code"]
-    P1 --> P2["<b>Phase 2</b><br/>UML Modeling (Class, Sequence & State Diagrams)"]
+    P1 --> P2["<b>Phase 2</b><br/>Composition over Inheritance"]
     P2 --> P3["<b>Phase 3</b><br/>Gang of Four (GoF) Design Patterns"]
     P3 --> P4["<b>Phase 4</b><br/>Concurrency, Locks & State Synchronization"]
     P4 --> P5["<b>Phase 5</b><br/>Schema Design & Clean Architecture"]
@@ -76,8 +76,8 @@ flowchart TD
 > **Objective**: Understand objects, classes, and interactions from a structural design perspective rather than basic syntax.
 
 📘 **Modules**:
-* [OOP Foundations & Class Relationships](OOP/README.md): the 4 pillars, composition, interfaces vs abstract classes, class relationships
-* [OOP practice problems](OOP/problems/README.md): five interview-style prompts with solutions in Python, Java, C++ and Go
+* [OOP Foundations & Class Relationships](curriculum/00-oop-foundations/README.md): the 4 pillars, interfaces vs abstract classes, class relationships
+* [OOP practice problems](curriculum/00-oop-foundations/problems/README.md): five interview-style prompts with solutions in Python, Java, C++ and Go
 
 #### Core Topics to Master
 1. **The 4 Pillars in Practice**:
@@ -104,7 +104,7 @@ flowchart TD
 ### Phase 1: SOLID Principles & Clean Code
 > **Objective**: Write flexible, decoupled code that accommodates evolving business requirements with minimal refactoring.
 
-📘 **Module**: [SOLID Principles & Clean Code](SOLID/README.md): SRP, OCP, LSP, ISP, DIP with worked examples
+📘 **Module**: [SOLID Principles & Clean Code](curriculum/01-solid-principles/README.md): SRP, OCP, LSP, ISP, DIP with worked examples
 
 ```mermaid
 flowchart LR
@@ -124,7 +124,6 @@ flowchart LR
 * **LSP**: Avoiding subclasses that throw `UnsupportedOperationException` or violate base class contracts (e.g., Square-Rectangle violation).
 * **ISP**: Breaking down fat interfaces into cohesive, client-specific role interfaces.
 * **DIP**: Inversion of Control (IoC), Constructor Dependency Injection, avoiding hardcoded `new` instantiations inside business services.
-* **Composition over Inheritance**: Avoiding fragile base class hierarchies by composing behaviors.
 
 #### Primary Study Resources
 * 📺 **YouTube**: [Alex Hyett - SOLID Principles: Do You Really Understand Them?](https://www.youtube.com/watch?v=kF7rQmSRlq0) *(100% Free, ~450k+ views)*
@@ -133,215 +132,15 @@ flowchart LR
 
 ---
 
-### Phase 2: UML Modeling & Visual Architecture
-> **Objective**: Quickly sketch class diagrams, entity relationships, and execution flows within 5–10 minutes during interviews.
+### Phase 2: Composition over Inheritance
+> **Objective**: Add behaviour to a class without editing it or depending on how it is written inside.
 
-#### 1. UML Class Relationship Notation Cheatsheet (Mermaid)
+📘 **Module**: [Composition over Inheritance](curriculum/02-composition-over-inheritance/README.md): why not edit the class, why subclassing breaks, hold and delegate
 
-```mermaid
-classDiagram
-    direction LR
-    class BaseClass
-    class SubClass
-    BaseClass <|-- SubClass : Inheritance (IS-A)
-
-    class Interface {
-        <<interface>>
-    }
-    class Implementation
-    Interface <|.. Implementation : Realization (Implements)
-
-    class WholeComposition
-    class PartComposition
-    WholeComposition *-- PartComposition : Composition (Owns Lifecycle)
-
-    class WholeAggregation
-    class PartAggregation
-    WholeAggregation o-- PartAggregation : Aggregation (Weak HAS-A)
-
-    class Client
-    class Service
-    Client --> Service : Association (Knows / Calls)
-
-    class Consumer
-    class Dependency
-    Consumer ..> Dependency : Dependency (Uses as parameter)
-```
-
-#### 2. Representative LLD Class Diagram (Parking Lot System)
-
-Below is an interview-grade UML class diagram showing how entities, strategies, factories, and relationships fit together:
-
-```mermaid
-classDiagram
-    direction TB
-
-    %% Enums
-    class VehicleType {
-        <<enumeration>>
-        CAR
-        BIKE
-        TRUCK
-    }
-
-    class SpotType {
-        <<enumeration>>
-        COMPACT
-        LARGE
-        MOTORBIKE
-    }
-
-    %% Vehicle Hierarchy
-    class Vehicle {
-        <<abstract>>
-        -String licenseNumber
-        -VehicleType vehicleType
-        +getLicenseNumber() String
-        +getVehicleType() VehicleType
-    }
-    class Car {
-        +Car(String licenseNumber)
-    }
-    class Bike {
-        +Bike(String licenseNumber)
-    }
-    class Truck {
-        +Truck(String licenseNumber)
-    }
-    Vehicle <|-- Car
-    Vehicle <|-- Bike
-    Vehicle <|-- Truck
-
-    %% Parking Spot Hierarchy
-    class ParkingSpot {
-        <<abstract>>
-        -int spotId
-        -SpotType spotType
-        -boolean isFree
-        -Vehicle parkedVehicle
-        +assignVehicle(Vehicle v) boolean
-        +vacateVehicle() void
-        +isAvailable() boolean
-    }
-    class CompactSpot {
-        +assignVehicle(Vehicle v) boolean
-    }
-    class LargeSpot {
-        +assignVehicle(Vehicle v) boolean
-    }
-    class MotorbikeSpot {
-        +assignVehicle(Vehicle v) boolean
-    }
-    ParkingSpot <|-- CompactSpot
-    ParkingSpot <|-- LargeSpot
-    ParkingSpot <|-- MotorbikeSpot
-    ParkingSpot o-- Vehicle : hosts
-
-    %% Parking Floor & Lot
-    class ParkingFloor {
-        -int floorNumber
-        -Map~SpotType, List~ParkingSpot~~ spotsMap
-        +addSpot(ParkingSpot spot) void
-        +getAvailableSpot(SpotType type) ParkingSpot
-    }
-    class ParkingLot {
-        -String name
-        -List~ParkingFloor~ floors
-        -ParkingStrategy strategy
-        -static ParkingLot instance
-        +static getInstance() ParkingLot
-        +parkVehicle(Vehicle v) Ticket
-        +unparkVehicle(Ticket t) double
-    }
-
-    %% Parking Strategy Interface & Implementations
-    class ParkingStrategy {
-        <<interface>>
-        +findSpot(List~ParkingFloor~ floors, VehicleType type) ParkingSpot
-    }
-    class NearestToEntranceStrategy {
-        +findSpot(List~ParkingFloor~ floors, VehicleType type) ParkingSpot
-    }
-    class LowestFloorFirstStrategy {
-        +findSpot(List~ParkingFloor~ floors, VehicleType type) ParkingSpot
-    }
-    ParkingStrategy <|.. NearestToEntranceStrategy
-    ParkingStrategy <|.. LowestFloorFirstStrategy
-
-    %% Ticket & Payment
-    class Ticket {
-        -String ticketId
-        -Vehicle vehicle
-        -ParkingSpot spot
-        -Instant entryTime
-        +getDurationHours() double
-    }
-    class PaymentService {
-        +calculateAmount(Ticket t) double
-        +processPayment(Ticket t, double amount) boolean
-    }
-
-    %% Relationships
-    ParkingLot *-- ParkingFloor : owns (Composition)
-    ParkingFloor *-- ParkingSpot : owns (Composition)
-    ParkingLot o-- ParkingStrategy : uses (Aggregation)
-    ParkingLot ..> Ticket : creates (Dependency)
-    ParkingLot ..> PaymentService : coordinates (Dependency)
-    Ticket --> Vehicle : associates
-    Ticket --> ParkingSpot : associates
-```
-
-#### 3. Sequence Diagram: Vehicle Parking Workflow
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Driver
-    participant Gate as EntryGateController
-    participant PL as ParkingLot (Singleton)
-    participant Strategy as ParkingStrategy
-    participant Spot as ParkingSpot
-    participant TicketRepo as TicketRepository
-
-    Driver->>Gate: scanAndPark(Vehicle)
-    Gate->>PL: parkVehicle(Vehicle)
-    PL->>Strategy: findSpot(floors, vehicle.getType())
-    Strategy-->>PL: targetSpot
-    alt Spot Found
-        PL->>Spot: assignVehicle(Vehicle)
-        Spot-->>PL: true (Locked & Assigned)
-        PL->>TicketRepo: createTicket(Vehicle, Spot, timestamp)
-        TicketRepo-->>PL: Ticket (ID: T-101)
-        PL-->>Gate: Ticket
-        Gate-->>Driver: issueTicket(T-101) & openBarrier()
-    else No Spot Available
-        PL-->>Gate: ParkingFullException
-        Gate-->>Driver: display "Lot Full"
-    end
-```
-
-#### 4. State Machine Diagram: Parking Spot Lifecycle
-
-```mermaid
-stateDiagram-v2
-    [*] --> Available : System Start
-
-    Available --> Reserved : Request Parking Lock (TTL 5 mins)
-    Reserved --> Available : Lock Expired / Timeout
-    Reserved --> Occupied : Vehicle Sensed / Parked
-
-    Occupied --> PaymentPending : Exit Gate Scanned
-    PaymentPending --> Available : Payment Successful & Spot Vacated
-    PaymentPending --> Occupied : Payment Failed / Retrying
-
-    Available --> OutOfService : Maintenance / Fault
-    OutOfService --> Available : Maintenance Resolved
-```
-
-#### Primary Study Resources
-* 📺 **YouTube**: [Lucid Software - UML Class Diagram Tutorial](https://www.youtube.com/watch?v=UI6lqHOVHic)
-* 📺 **YouTube**: [Christopher Okhravi - UML Class Relationships Explained](https://www.youtube.com/playlist?list=PLrhzvIcii6GNjpARdnO4ueTUAVR9eMBpc)
-* 🛠️ **Practice Tool**: [Mermaid.js Live Editor](https://mermaid.live) / [PlantUML](https://plantuml.com).
+#### Core Topics to Master
+* **Why not edit the class**: Open/Closed and Single Responsibility, and code that is not yours.
+* **Fragile base class**: a subclass broken by its parent's private details.
+* **Hold and delegate**: wrap the class behind the same interface.
 
 ---
 
@@ -349,9 +148,9 @@ stateDiagram-v2
 > **Objective**: Master the 23 GoF design patterns with deep focus on the 12 most frequently evaluated patterns in tech interviews.
 
 📘 **Modules**:
-* [Creational](design-patterns/01-creational/README.md): Factory Method, Abstract Factory, Builder, Singleton, Prototype
-* [Structural](design-patterns/02-structural/README.md): Adapter, Decorator, Facade, Proxy, Composite
-* [Behavioral](design-patterns/03-behavioral/README.md): Strategy, Observer, State, Command, Chain of Responsibility, Template Method
+* [Creational](curriculum/03-design-patterns/01-creational/README.md): Factory Method, Abstract Factory, Builder, Singleton, Prototype
+* [Structural](curriculum/03-design-patterns/02-structural/README.md): Adapter, Decorator, Facade, Proxy, Composite
+* [Behavioral](curriculum/03-design-patterns/03-behavioral/README.md): Strategy, Observer, State, Command, Chain of Responsibility, Template Method
 
 ```mermaid
 flowchart TD
@@ -397,11 +196,11 @@ flowchart TD
 > **Objective**: Guard shared in-memory state against race conditions and deadlocks in multi-threaded environments.
 
 📘 **Modules**:
-* [1. Thread Fundamentals](concurrency/01-thread-fundamentals/README.md): race conditions, atomicity, visibility, deadlock, livelock, starvation
-* [2. Synchronization Primitives](concurrency/02-synchronization-primitives/README.md): `synchronized`, `ReentrantLock`, read-write locks, `Semaphore`, latches, `Condition`
-* [3. Lock-Free Concurrency](concurrency/03-lock-free-concurrency/README.md): atomics, CAS, the ABA problem
-* [4. Concurrent Data Structures](concurrency/04-concurrent-data-structures/README.md): `ConcurrentHashMap`, `BlockingQueue`, `CopyOnWriteArrayList`
-* [5. Classic Concurrency Patterns](concurrency/05-classic-concurrency-patterns/README.md): producer-consumer, readers-writers, thread-safe cache
+* [1. Thread Fundamentals](curriculum/04-concurrency/01-thread-fundamentals/README.md): race conditions, atomicity, visibility, deadlock, livelock, starvation
+* [2. Synchronization Primitives](curriculum/04-concurrency/02-synchronization-primitives/README.md): `synchronized`, `ReentrantLock`, read-write locks, `Semaphore`, latches, `Condition`
+* [3. Lock-Free Concurrency](curriculum/04-concurrency/03-lock-free-concurrency/README.md): atomics, CAS, the ABA problem
+* [4. Concurrent Data Structures](curriculum/04-concurrency/04-concurrent-data-structures/README.md): `ConcurrentHashMap`, `BlockingQueue`, `CopyOnWriteArrayList`
+* [5. Classic Concurrency Patterns](curriculum/04-concurrency/05-classic-concurrency-patterns/README.md): producer-consumer, readers-writers, thread-safe cache
 
 #### Core Topics to Master
 * **Thread Fundamentals**: Race conditions, critical sections, atomicity, visibility (`volatile`), deadlocks, livelocks, starvation.
@@ -481,9 +280,9 @@ flowchart TD
 > **Objective**: Structure code into clean architectural layers that cleanly translate to both in-memory machine coding and persistent backend microservices.
 
 📘 **Modules**:
-* [1. Schema Design](architecture/01-schema-design/README.md): entities, keys, normalisation, indexes, in-memory indexing
-* [2. API Contracts](architecture/02-api-contracts/README.md): resource modelling, status codes, idempotency, pagination, DTOs
-* [3. Clean Architecture & Layering](architecture/03-clean-architecture/README.md): the Dependency Rule, repository/service/controller layers
+* [1. Schema Design](curriculum/05-schema-api-architecture/01-schema-design/README.md): entities, keys, normalisation, indexes, in-memory indexing
+* [2. API Contracts](curriculum/05-schema-api-architecture/02-api-contracts/README.md): resource modelling, status codes, idempotency, pagination, DTOs
+* [3. Clean Architecture & Layering](curriculum/05-schema-api-architecture/03-clean-architecture/README.md): the Dependency Rule, repository/service/controller layers
 
 #### Core Topics to Master
 * **Layered / Onion Architecture**:
@@ -731,7 +530,7 @@ mindmap
 * **18. Rate Limiter**:
   * *Patterns*: Algorithms (Token Bucket, Leaky Bucket, Sliding Window Counter), **Decorator / Middleware Pattern**, Concurrency locks & atomics.
   * *Core Classes*: `RateLimiter`, `RateLimitStrategy`, `TokenBucket`, `SlidingWindow`, `UserRequestInfo`.
-  * 🎬 **LLD video**: *planned* (own walkthrough). Until then: [OOP problem 3](OOP/problems/03_rate_limiter.md) (sliding-window log with an injected clock, solutions in `OOP/*/examples/03_rate_limiter/`) and [classic concurrency patterns](concurrency/05-classic-concurrency-patterns/README.md) (thread-safe designs).
+  * 🎬 **LLD video**: *planned* (own walkthrough). Until then: [OOP problem 3](curriculum/00-oop-foundations/problems/03_rate_limiter.md) (sliding-window log with an injected clock, solutions in `OOP/*/examples/03_rate_limiter/`) and [classic concurrency patterns](curriculum/04-concurrency/05-classic-concurrency-patterns/README.md) (thread-safe designs).
   * 📘 **Algorithms & distributed background** (Token Bucket, Leaky Bucket, sliding window, distributed race conditions): see problem 28 in the [HLD README](../high-level-design/README.md), which carries the Tech Dummies video.
 
 * **19. Pub-Sub / Message Broker (Kafka-lite / Event Bus)**:

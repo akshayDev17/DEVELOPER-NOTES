@@ -1,6 +1,6 @@
 # Abstract Factory — the forget-proof refresher
 
-🔙 [Back to Refreshers](./README.md) · [Dense catalog](../tool-catalog.md) · [Module](../design-patterns/01-creational/README.md)
+🔙 [Back to Refreshers](./README.md) · [Dense catalog](../tool-catalog.md) · [Module](../curriculum/03-design-patterns/01-creational/README.md)
 
 > **The hook**: **One factory = one whole matching set — switch the factory, and a mismatched piece becomes impossible.**
 
@@ -43,4 +43,4 @@
 | Who decides | the **subclass** (one overridden method) | the **factory you plug in** (the whole set) |
 | Mnemonic | "Method = one method, one thing" | "Factory = one factory, a whole family" |
 
-*Full survey → the [creational patterns module](../design-patterns/01-creational/README.md).*
+*Full survey → the [creational patterns module](../curriculum/03-design-patterns/01-creational/README.md).*

@@ -770,7 +770,7 @@ cd code && go run ./socket-from-scratch
   * Below it: the kernel's TCP does the handshake and retransmission of section 2.
   * Above it: how to structure a larger event-driven or threaded server is a low-level design topic.
     * [LLD · WebSocket server](../../../../low-level-design/problem-solutions/websocket.md)
-    * [concurrency](../../../../low-level-design/concurrency/01-thread-fundamentals/README.md)
+    * [concurrency](../../../../low-level-design/curriculum/04-concurrency/01-thread-fundamentals/README.md)
 
 ### Rules people get wrong
 

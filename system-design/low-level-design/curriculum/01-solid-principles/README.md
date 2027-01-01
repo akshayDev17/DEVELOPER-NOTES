@@ -701,6 +701,39 @@ assert fake.sent == [("98450", "Paid Rs 40")]    # tested, and nothing was sent
 | **Dependency injection** | A **technique**: pass dependencies in from outside |
 | **IoC container** | A **framework** that does the passing for you |
 
+**What a container does,** using `ExitGate`, `Notifier` and `SmsNotifier` from above:
+
+```python
+import inspect
+
+class Container:
+    def __init__(self):
+        self.choices = {}
+
+    def register(self, wanted, concrete):
+        self.choices[wanted] = concrete
+
+    def build(self, cls):
+        cls = self.choices.get(cls, cls)
+        params = inspect.signature(cls).parameters.values()      # what does its constructor ask for?
+        return cls(*[self.build(p.annotation) for p in params])  # build those first
+
+box = Container()
+box.register(Notifier, SmsNotifier)              # the only line that chooses
+gate = box.build(ExitGate)                       # no SmsNotifier() written anywhere
+gate.release("98450", 40)                        # SMS to 98450: Paid Rs 40
+```
+
+| | Who writes `ExitGate(SmsNotifier())` |
+| :--- | :--- |
+| **By hand** | you, at start-up |
+| **With a container** | nobody: it reads `notifier: Notifier` and builds it |
+
+- With one gate and one sender, don't bother; it pays off when objects need objects that need more objects
+- **"Inversion of control":** the framework calls your constructors, not you
+- **It is not DIP:** the gate depends on `Notifier` whoever does the wiring
+- Real ones: Spring (Java); `dependency-injector` or `punq` (Python)
+
 ### Rules people get wrong
 
 - **Injecting a concrete class is injection but not DIP**

@@ -29,35 +29,35 @@ Across the **31 solved problems**, the tools sort by how often a fork retrieves 
 | Tool | Level | Mentions | What it's always for |
 |---|---|---|---|
 | **L1 — Primitive** | | | |
-| [`synchronized` / `ReentrantLock`](../concurrency/02-synchronization-primitives/README.md) | L1 | ~16 | every shared mutable state |
-| [`abstract class`](../OOP/README.md) | L1 | ~10 | every hierarchy that shares state |
-| [`condition variable`](../concurrency/02-synchronization-primitives/README.md) | L1 | ~6 | block until a state predicate holds (notFull / notEmpty) |
-| [`ExecutorService`](../Threads/README.md) | L1 | ~2 | a reusable thread-pool manager |
-| [`ReentrantReadWriteLock`](../concurrency/02-synchronization-primitives/README.md) | L1 | ~1 | shared-read / exclusive-write lock |
+| [`synchronized` / `ReentrantLock`](../curriculum/04-concurrency/02-synchronization-primitives/README.md) | L1 | ~16 | every shared mutable state |
+| [`abstract class`](../curriculum/00-oop-foundations/README.md) | L1 | ~10 | every hierarchy that shares state |
+| [`condition variable`](../curriculum/04-concurrency/02-synchronization-primitives/README.md) | L1 | ~6 | block until a state predicate holds (notFull / notEmpty) |
+| [`ExecutorService`](../curriculum/04-concurrency/01-thread-fundamentals/README.md) | L1 | ~2 | a reusable thread-pool manager |
+| [`ReentrantReadWriteLock`](../curriculum/04-concurrency/02-synchronization-primitives/README.md) | L1 | ~1 | shared-read / exclusive-write lock |
 | **L2 — Data structure** | | | |
-| [`HashMap` / `ConcurrentHashMap`](../concurrency/04-concurrent-data-structures/README.md) | L2 | ~47 | every lookup, registry, index |
-| [`TreeMap` / `Min-Heap`](../concurrency/05-classic-concurrency-patterns/README.md) | L2 | ~12 | every ordered/range index and "next-due" pick |
-| [`queue` / `stack` (BlockingQueue · Deque)](../concurrency/04-concurrent-data-structures/README.md) | L2 | ~26 | every FIFO/LIFO ordering (turns, BFS/DFS, hand-off) |
-| [`PriorityQueue` / `PriorityBlockingQueue`](../concurrency/04-concurrent-data-structures/README.md) | L2 | ~8 | every priority-ordered "next-due" pick |
-| [`doubly-linked list`](../concurrency/05-classic-concurrency-patterns/README.md) | L2 | ~3 | every recency-order list (LRU) |
+| [`HashMap` / `ConcurrentHashMap`](../curriculum/04-concurrency/04-concurrent-data-structures/README.md) | L2 | ~47 | every lookup, registry, index |
+| [`TreeMap` / `Min-Heap`](../curriculum/04-concurrency/05-classic-concurrency-patterns/README.md) | L2 | ~12 | every ordered/range index and "next-due" pick |
+| [`queue` / `stack` (BlockingQueue · Deque)](../curriculum/04-concurrency/04-concurrent-data-structures/README.md) | L2 | ~26 | every FIFO/LIFO ordering (turns, BFS/DFS, hand-off) |
+| [`PriorityQueue` / `PriorityBlockingQueue`](../curriculum/04-concurrency/04-concurrent-data-structures/README.md) | L2 | ~8 | every priority-ordered "next-due" pick |
+| [`doubly-linked list`](../curriculum/04-concurrency/05-classic-concurrency-patterns/README.md) | L2 | ~3 | every recency-order list (LRU) |
 | **L3 — Technique / idiom** | | | |
-| [`immutable object`](../concurrency/01-thread-fundamentals/README.md) | L3 | ~18 | every value that must not change (order, money, message, event) |
-| [`registry` / lookup table](../design-patterns/01-creational/README.md) | L3 | ~6 | every type → implementation wiring map |
-| [`TTL`](../concurrency/05-classic-concurrency-patterns/README.md) | L3 | ~5 | every expiring hold / reservation |
-| [`validation at the boundary`](../architecture/02-api-contracts/README.md) | L3 | ~5 | every input checked at the edge, not in the domain |
-| [`thread pool` / worker pool](../Threads/README.md) | L3 | ~4 | every fixed set of workers draining a queue |
+| [`immutable object`](../curriculum/04-concurrency/01-thread-fundamentals/README.md) | L3 | ~18 | every value that must not change (order, money, message, event) |
+| [`registry` / lookup table](../curriculum/03-design-patterns/01-creational/README.md) | L3 | ~6 | every type → implementation wiring map |
+| [`TTL`](../curriculum/04-concurrency/05-classic-concurrency-patterns/README.md) | L3 | ~5 | every expiring hold / reservation |
+| [`validation at the boundary`](../curriculum/05-schema-api-architecture/02-api-contracts/README.md) | L3 | ~5 | every input checked at the edge, not in the domain |
+| [`thread pool` / worker pool](../curriculum/04-concurrency/01-thread-fundamentals/README.md) | L3 | ~4 | every fixed set of workers draining a queue |
 | **L4 — Pattern** | | | |
-| [**Strategy**](../design-patterns/03-behavioral/README.md) | L4 | ~35 | every swappable policy (allocation, pricing, matching, split, routing, eviction) |
-| [**State**](../design-patterns/03-behavioral/README.md) | L4 | ~27 | every stateful machine (spot, trip, order, shipment, cell, task, transaction) |
-| [**Repository**](../architecture/03-clean-architecture/README.md) | L4 | ~10 | every storage-behind-a-port |
-| [**Factory**](../design-patterns/01-creational/README.md) | L4 | ~9 | every type → concrete creation switch |
-| [**Observer**](../design-patterns/03-behavioral/README.md) | L4 | ~8 | every fan-out / notify |
-| [**Facade**](../design-patterns/02-structural/README.md) | L4 | ~6 | every fixed orchestration sequence |
-| [**Decorator**](../design-patterns/02-structural/README.md) · [**Command**](../design-patterns/03-behavioral/README.md) · [**Chain of Resp**](../design-patterns/03-behavioral/README.md) | L4 | ~4 each | the situational patterns |
+| [**Strategy**](../curriculum/03-design-patterns/03-behavioral/README.md) | L4 | ~35 | every swappable policy (allocation, pricing, matching, split, routing, eviction) |
+| [**State**](../curriculum/03-design-patterns/03-behavioral/README.md) | L4 | ~27 | every stateful machine (spot, trip, order, shipment, cell, task, transaction) |
+| [**Repository**](../curriculum/05-schema-api-architecture/03-clean-architecture/README.md) | L4 | ~10 | every storage-behind-a-port |
+| [**Factory**](../curriculum/03-design-patterns/01-creational/README.md) | L4 | ~9 | every type → concrete creation switch |
+| [**Observer**](../curriculum/03-design-patterns/03-behavioral/README.md) | L4 | ~8 | every fan-out / notify |
+| [**Facade**](../curriculum/03-design-patterns/02-structural/README.md) | L4 | ~6 | every fixed orchestration sequence |
+| [**Decorator**](../curriculum/03-design-patterns/02-structural/README.md) · [**Command**](../curriculum/03-design-patterns/03-behavioral/README.md) · [**Chain of Resp**](../curriculum/03-design-patterns/03-behavioral/README.md) | L4 | ~4 each | the situational patterns |
 | **L5 — Architecture** | | | |
-| [`value object`](../architecture/03-clean-architecture/README.md) | L5 | ~7 | every amount/interval/location that can't be built invalid |
+| [`value object`](../curriculum/05-schema-api-architecture/03-clean-architecture/README.md) | L5 | ~7 | every amount/interval/location that can't be built invalid |
 | **N — Not a tool** | | | |
-| [Composition vs Aggregation](../OOP/README.md) (lifetime test) | N / L3 | ~15 | every "who owns whom" |
+| [Composition vs Aggregation](../curriculum/00-oop-foundations/README.md) (lifetime test) | N / L3 | ~15 | every "who owns whom" |
 
 > **The skeleton of an LLD answer**: a **State** machine for each lifecycle, a **Strategy** for each swappable policy, an **`enum`** for each closed set, a **lock + map** for each shared state, and an **`interface`/`abstract class`** for each hierarchy — then a **Repository** when storage must swap. Six tools do most of the work; the rest are situational.
 

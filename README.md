@@ -24,8 +24,8 @@ Some folders are full courses, with a reading order, runnable code and design ex
 [`system-design/`](system-design/README.md) is the largest part of the repository. It looks at software design from three heights: the classes inside one program, the machines that make up one system, and the internals of the infrastructure those systems rely on.
 
 - [**Low-level design**](system-design/low-level-design/README.md): how to structure the code of a single application.
-  - [Object-oriented foundations](system-design/low-level-design/OOP/), [SOLID](system-design/low-level-design/SOLID/) and [design patterns](system-design/low-level-design/design-patterns/)
-  - [Threads](system-design/low-level-design/Threads/), [concurrency](system-design/low-level-design/concurrency/) and [architecture](system-design/low-level-design/architecture/)
+  - [Object-oriented foundations](system-design/low-level-design/curriculum/00-oop-foundations/), [SOLID](system-design/low-level-design/curriculum/01-solid-principles/), [composition over inheritance](system-design/low-level-design/curriculum/02-composition-over-inheritance/) and [design patterns](system-design/low-level-design/curriculum/03-design-patterns/)
+  - [Concurrency](system-design/low-level-design/curriculum/04-concurrency/), from threads up to classic patterns, and [schema, API and clean architecture](system-design/low-level-design/curriculum/05-schema-api-architecture/)
   - About 30 [worked problems](system-design/low-level-design/problem-solutions/README.md), such as a parking lot, chess and a rate limiter
 - [**High-level design**](system-design/high-level-design/README.md): how to build systems that run across many machines.
   - A [phased curriculum](system-design/high-level-design/curriculum/): networking, scaling and caching, data, distributed theory, asynchronous processing, resiliency and the interview method

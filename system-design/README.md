@@ -26,12 +26,16 @@ system-design/
 ├── README.md                      <-- Master Navigation Hub (This file)
 ├── low-level-design/              <-- Low-Level Design (LLD) & OOD Track
 │   ├── README.md                  <-- LLD Master Curriculum & Problem Taxonomy
-│   ├── OOP/                       <-- OOP Foundations & Class Relationships
-│   ├── SOLID/                     <-- SOLID Principles & Code Hygiene Examples
-│   ├── design-patterns/           <-- Creational, Structural & Behavioral Patterns
-│   ├── concurrency/               <-- Locks, Thread Safety & Lock-Free Data Structures
-│   ├── architecture/              <-- Schema Design, API Contracts & Clean Architecture
-│   └── problem-solutions/         <-- 30+ Machine Coding Implementations
+│   ├── curriculum/                <-- One folder per phase, numbered by phase
+│   │   ├── 00-oop-foundations/    <-- OOP Foundations & Class Relationships
+│   │   ├── 01-solid-principles/   <-- SOLID Principles & Code Hygiene Examples
+│   │   ├── 02-composition-over-inheritance/ <-- Why hold beats extend
+│   │   ├── 03-design-patterns/    <-- Creational, Structural & Behavioral Patterns
+│   │   ├── 04-concurrency/        <-- Locks, Thread Safety & Lock-Free Data Structures
+│   │   ├── 05-schema-api-architecture/ <-- Schema Design, API Contracts & Clean Architecture
+│   │   └── 06-interview-method/   <-- Think-aloud interview walkthroughs
+│   ├── problem-solutions/         <-- 30+ Machine Coding Implementations
+│   └── refreshers/                <-- Quick revision sheets
 ├── high-level-design/             <-- High-Level Design (HLD) & Distributed Systems Track
 │   ├── README.md                  <-- HLD Master Curriculum & Case Study Taxonomy
 │   ├── curriculum/                <-- One folder per phase, numbered in reading order

@@ -1,6 +1,6 @@
 # Factory Method — the forget-proof refresher
 
-🔙 [Back to Refreshers](./README.md) · [Dense catalog](../tool-catalog.md) · [Module](../design-patterns/01-creational/README.md)
+🔙 [Back to Refreshers](./README.md) · [Dense catalog](../tool-catalog.md) · [Module](../curriculum/03-design-patterns/01-creational/README.md)
 
 > **The hook**: **Same recipe everywhere — only the dish is each branch's choice.** A class runs a fixed set of steps, but shouts *"you decide what to create!"* at exactly one step, and the subclass decides.
 
@@ -36,4 +36,4 @@
 
 **Memory hook:** *"A franchise — same workflow, different dish. The base class runs the steps; the subclass overrides just `createX()`."*
 
-*Full survey (variants, when a factory is over-engineering) → the [creational patterns module](../design-patterns/01-creational/README.md).*
+*Full survey (variants, when a factory is over-engineering) → the [creational patterns module](../curriculum/03-design-patterns/01-creational/README.md).*
