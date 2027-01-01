@@ -154,6 +154,9 @@ flowchart TD
 ```
 
 #### Core Topics to Master
+0. **Data Modeling & Transactions** ([notes](curriculum/02-database-architectures-storage-partitioning/01-data-modeling-transactions/README.md)):
+   - **Modeling**: Keys, normalization (1NF–3NF), denormalization and keeping copies correct.
+   - **Transactions**: ACID, concurrency anomalies, isolation levels, MVCC, optimistic vs pessimistic locking.
 1. **Storage Engines Under the Hood**:
    - **B+ Trees vs LSM-Trees (Log-Structured Merge-Tree)**: Append-only write-ahead log (WAL) + Memtable + SSTables vs in-place page updates.
    - Read Amplification, Write Amplification, and Space Amplification.
@@ -168,6 +171,10 @@ flowchart TD
    - **Replication**: Master-Slave (Read replicas with replication lag), Multi-Master, Leaderless (Quorum read/write: $R + W > N$).
    - **Horizontal Partitioning (Sharding)**: Partition key selection, avoiding hot shards.
    - **Consistent Hashing**: Virtual nodes, minimizing data re-allocation during node churn.
+4. **Spatial Indexing** ([notes](curriculum/02-database-architectures-storage-partitioning/05-spatial-indexing/README.md)):
+   - **Cells**: Geohash, H3, S2, and the cell-edge problem.
+   - **Trees**: Quadtree and R-tree.
+   - **Operating**: radius search, moving points, sharding by location.
 
 #### Primary Study Resources
 * 📺 **YouTube**: [Jordan has no life - Database Internals & Storage Systems](https://www.youtube.com/@jordanhasnolife5163)

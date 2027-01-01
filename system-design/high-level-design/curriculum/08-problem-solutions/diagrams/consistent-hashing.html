@@ -1,0 +1,269 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Inventing consistent hashing</title>
+<!-- Source of the ch-* stills and GIFs. Open with #ask, #remainder, #reshuffle, #line, #ring, #vnodes, #move or #recap.
+     Each picture shows only what has been invented by then. Node and key positions are illustrative;
+     the counts in the captions come from the repo's consistent-hashing Go demo (1,000 keys, 5 nodes, then 6). -->
+<style>
+  body { margin: 0; background: #F8F4E9; }
+  svg { display: block; font-family: Inter, system-ui, sans-serif; fill: #1F2F4A; }
+</style>
+<body>
+<script>
+const INK = '#1F2F4A', MUTED = '#5A6475', PAPER = '#F8F4E9', CARD = '#FFFDF8', SAND = '#EEE7D6', LINE = '#8E95A3';
+const GREEN = '#17885C', MINT = '#D9F1E4', BLUE = '#D9E2F0', TEAL = '#2F5E8C';
+const HUES = ['#2F5E8C', '#8A5A9E', '#B5722A', '#4C7A3F', '#A8485C', GREEN];
+
+const text = (x, y, s, { size = 30, weight = 500, fill = INK, anchor = 'middle' } = {}) =>
+  `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}">${s}</text>`;
+const box = (x, y, w, h, { fill = CARD, stroke = INK, r = 14, sw = 2.5, dash = '' } = {}) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-dasharray="${dash}"/>`;
+const line = (x1, y1, x2, y2, { stroke = INK, sw = 3, dash = '' } = {}) =>
+  `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${sw}" stroke-dasharray="${dash}"/>`;
+const dot = (x, y, r, fill, stroke = 'none') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="3"/>`;
+const chip = (x, y, s, fill = GREEN, w = 90) =>
+  box(x - w / 2, y - 24, w, 48, { fill, stroke: PAPER, r: 10, sw: 2 }) + text(x, y + 9, s, { size: 25, weight: 750, fill: '#fff' });
+const caption = (head, sub) => text(800, 885, head, { size: 44, weight: 800, fill: GREEN }) + text(800, 936, sub, { size: 32 });
+// A moving picture loops with no controls, so every step says where it is: "2/4 · ...".
+const steps = (t, list) => {
+  const i = list.filter(([at]) => t >= at).length - 1, [, head, sub] = list[i];
+  return caption(`${i + 1}/${list.length} · ${head}`, sub);
+};
+const sheet = body => `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="968" viewBox="0 0 1600 968">
+  <defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#EDE6D5" stroke-width="1.5"/></pattern></defs>
+  <rect width="1600" height="968" fill="${PAPER}"/><rect width="1600" height="968" fill="url(#grid)"/>${body}</svg>`;
+
+const clamp = v => Math.min(1, Math.max(0, v));
+const ease = v => v < .5 ? 4 * v ** 3 : 1 - (2 - 2 * v) ** 3 / 2;
+const during = (t, from, to) => ease(clamp((t - from) / (to - from)));
+const mix = (a, b, p) => a + (b - a) * p;
+
+const node = (x, y, i, { w = 190, h = 110, label = `Node ${i + 1}`, stroke = HUES[i] } = {}) =>
+  box(x - w / 2, y, w, h, { stroke, sw: 4 }) + text(x, y + 42, label, { size: 30, weight: 800, fill: stroke });
+
+// --- the remainder -----------------------------------------------------------
+const HASHES = [22, 23, 24, 25, 26, 27, 28, 29, 30, 31];
+const slot = (h, n) => {
+  const i = h % n, w = 1480 / n, x = 60 + w * (i + .5);
+  const nth = HASHES.filter(o => o % n === i && o < h).length;
+  return [x, 560 + nth * 62];
+};
+const nodes5 = () => [0, 1, 2, 3, 4].map(i => node(60 + 296 * (i + .5), 480, i, { w: 260, h: 250 })).join('');
+
+// --- the ring ----------------------------------------------------------------
+const CX = 800, CY = 430, R = 310;
+const at = (deg, r = R) => [CX + r * Math.sin(deg * Math.PI / 180), CY - r * Math.cos(deg * Math.PI / 180)];
+const arc = (from, to, stroke, sw = 26) => {
+  const [x1, y1] = at(from), [x2, y2] = at(to), span = (to - from + 360) % 360;
+  return `<path d="M${x1} ${y1}A${R} ${R} 0 ${span > 180 ? 1 : 0} 1 ${x2} ${y2}" fill="none" stroke="${stroke}" stroke-width="${sw}"/>`;
+};
+const POS = [40, 105, 170, 265, 325];
+const KEYS = [8, 22, 55, 74, 92, 120, 138, 158, 190, 215, 235, 250, 285, 300, 345];
+const owner = (deg, points) => {
+  const sorted = [...points].sort((a, b) => a[0] - b[0]);
+  return (sorted.find(p => p[0] >= deg) || sorted[0])[1];
+};
+const ring = points => {
+  const s = [...points].sort((a, b) => a[0] - b[0]);
+  return s.map((p, i) => arc(s[(i + s.length - 1) % s.length][0], p[0], HUES[p[1]])).join('');
+};
+const keyDots = (points, keys = KEYS, r = 13) => keys.map(k => { const [x, y] = at(k); return dot(x, y, r, HUES[owner(k, points)], PAPER); }).join('');
+const marks = (points, label = true) => points.map(([deg, i]) => {
+  const [x, y] = at(deg), [lx, ly] = at(deg, R + 70);
+  return dot(x, y, 24, CARD, HUES[i]) + (label ? text(lx, ly + 10, `Node ${i + 1}`, { size: 29, weight: 800, fill: HUES[i] }) : '');
+}).join('');
+const BASE = POS.map((p, i) => [p, i]);
+const NEW = [215, 5];
+
+// One picture, first as a line and then bent into a ring. A position is an angle 0..360, so nothing
+// jumps while the line bends: bend = 0 is the straight line, bend = 1 the circle.
+const RULE_KEYS = [8, 22, 55, 74, 92, 120, 138, 158, 190, 200, 235, 250, 285, 300, 337, 346, 355];
+const ORPHAN = k => k > POS[POS.length - 1];
+const place = (deg, bend, off = 0) => {
+  const f = deg / 360, sweep = bend * Math.PI * 1.9999, len = mix(1400, 2 * Math.PI * R, bend);
+  if (sweep < .001) return [800 + len * (f - .5), 430 + off];
+  const rad = len / sweep, a = (f - .5) * sweep, top = mix(430, CY - R, bend);
+  return [800 + (rad - off) * Math.sin(a), top + rad - (rad - off) * Math.cos(a)];
+};
+const path = (from, to, bend, off) => 'M' + Array.from({ length: 61 }, (_, i) => place(from + (to - from) * i / 60, bend, off).join(' ')).join('L');
+// "this key belongs to that node": a hop from the key, rightwards (clockwise), to its owner
+const hop = (from, to, bend, color, p = 1) => {
+  if (p <= 0) return '';
+  const span = ((to - from + 360) % 360) * p, depth = 46;
+  const pts = Array.from({ length: 41 }, (_, i) => {
+    const u = i / 40, off = 22 + depth * Math.sin(Math.PI * u * p) ;
+    return place((from + span * u) % 360, bend, off);
+  });
+  // on the ring the hop may cross the join, which is fine: place() wraps with the circle
+  const [x2, y2] = pts[40], [x1, y1] = pts[37], a = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+  return `<path d="M${pts.map(q => q.join(' ')).join('L')}" fill="none" stroke="${color}" stroke-width="4"/>` +
+    `<path d="M0 0L-16 -9L-16 9z" fill="${color}" transform="translate(${x2} ${y2}) rotate(${a})"/>`;
+};
+const nodeAt = ([deg, i], bend, opacity = 1) => {
+  const [x, y] = place(deg, bend), [lx, ly] = place(deg, bend, -66);
+  return `<g opacity="${opacity}">${dot(x, y, 24, CARD, HUES[i])}${text(lx, ly + 10, `Node ${i + 1}`, { size: 29, weight: 800, fill: HUES[i] })}</g>`;
+};
+const keyAt = (deg, bend, fill) => dot(...place(deg, bend), 13, fill, PAPER);
+const RED = '#B0392E';
+
+const scene = ({ bend = 0, hops = 0, orphaned = false, rescue = 0, stretches = false, joining = 0, moved = 0 }) => {
+  const points = moved > 0 ? [...BASE, NEW] : BASE;
+  const ownerOf = k => owner(k, points);
+  let out = `<path d="${path(0, 359.99, bend)}" fill="none" stroke="${INK}" stroke-width="6"/>`;
+  if (stretches) {
+    const sorted = [...points].sort((a, b) => a[0] - b[0]);
+    out += sorted.map((q, i) => {
+      const from = sorted[(i + sorted.length - 1) % sorted.length][0];
+      return `<path d="${path(from, from < q[0] ? q[0] : q[0] + 360, bend)}" fill="none" stroke="${HUES[q[1]]}" stroke-width="18"/>`;
+    }).join('');
+  }
+  RULE_KEYS.forEach((k, n) => {
+    const orphan = ORPHAN(k), mine = ownerOf(k), changed = mine !== owner(k, BASE);
+    const target = points.find(q => q[1] === mine)[0];
+    if (!orphan && !stretches && bend === 0) out += hop(k, target, bend, HUES[mine], clamp(hops * RULE_KEYS.length - n));
+    if (orphan && rescue > 0 && !stretches) out += hop(k, POS[0], bend, HUES[0], rescue);
+    if (changed) out += hop(k, NEW[0], bend, HUES[NEW[1]], moved);
+    out += keyAt(k, bend, orphan && rescue < 1 ? (orphaned ? RED : MUTED) : clamp(hops * RULE_KEYS.length - n) > 0 || orphan ? HUES[mine] : MUTED);
+    if (orphan && orphaned && rescue === 0) { const [x, y] = place(k, bend, 40); out += text(x, y + 12, '?', { size: 38, weight: 800, fill: RED }); }
+  });
+  out += BASE.map(q => nodeAt(q, bend)).join('');
+  if (joining > 0) out += nodeAt(NEW, bend, joining);
+  return out;
+};
+
+const RING_STEPS = [
+  [0, 'A key belongs to the next node on its right', 'Walk right from the key. The first node you meet owns it.'],
+  [3, 'Past the last node there is nobody', 'These keys walk right and meet no node. They have no owner.'],
+  [5, 'Join the two ends', 'The line becomes a loop.'],
+  [7.6, 'Now they have an owner', 'Walking on, they meet Node 1, the old leftmost node.'],
+  [9.6, 'This is the hash ring', 'Every key has an owner, and every node has keys.'],
+  [11.4, 'Node 6 joins', 'It takes a position on the ring like any other node.'],
+  [13, 'Only the keys just before it move', 'It is now their next node. 140 of 1,000 keys, against 832.'],
+];
+
+const FILMS = {};
+
+FILMS.ask = { seconds: 0, draw: () => sheet(
+  box(560, 70, 480, 170) + text(800, 135, 'Booking app', { size: 40, weight: 800 }) + chip(800, 190, 'booking:42', GREEN, 200) +
+  [0, 1, 2, 3, 4].map(i => line(800, 240, 60 + 296 * (i + .5), 560, { stroke: LINE, dash: '10 10' }) +
+    node(60 + 296 * (i + .5), 560, i, { w: 250, h: 190 }) + text(60 + 296 * (i + .5), 680, 'some bookings', { size: 26, fill: MUTED })).join('') +
+  chip(800, 400, 'which one?', INK, 220) +
+  caption('Five nodes. One of them has booking 42.', 'Every read and every write has to answer this first.')) };
+
+FILMS.remainder = { seconds: 9, draw: t => sheet(
+  nodes5() + text(800, 90, 'node = hash(key) % 5', { size: 48, weight: 800 }) +
+  HASHES.map((h, i) => { const p = during(t, .5 + i * .6, 1.3 + i * .6), [x, y] = slot(h, 5);
+    return chip(mix(125 + i * 150, x, p), mix(220, y, p), h, GREEN); }).join('') +
+  text(800, 300, 'the numbers are hash(key) for ten bookings', { size: 28, fill: MUTED }) +
+  steps(t, [
+    [0, 'Ten bookings, each hashed', 'hash(key) turns a booking into a number.'],
+    [1.6, 'Divide by 5, keep the remainder', 'The remainder names the node.'],
+    [7, 'No directory was needed', 'The key picked its own node.'],
+  ])) };
+
+FILMS.reshuffle = { seconds: 9, draw: t => {
+  const grown = during(t, 1.2, 2.4), w = mix(296, 1480 / 6, grown);
+  const moved = HASHES.filter(h => h % 5 !== h % 6).length;
+  return sheet(
+    [0, 1, 2, 3, 4].map(i => node(60 + w * (i + .5), 480, i, { w: w - 26, h: 250 })).join('') +
+    (grown > 0 ? `<g opacity="${grown}">${node(60 + w * 5.5, 480, 5, { w: w - 26, h: 250 })}</g>` : '') +
+    text(800, 90, `node = hash(key) % ${t < 2.4 ? 5 : 6}`, { size: 48, weight: 800 }) +
+    HASHES.map((h, i) => { const p = during(t, 3 + i * .15, 5.2 + i * .15), a = slot(h, 5), b = slot(h, 6);
+      const ax = 60 + w * (h % 5 + .5), x = mix(t < 3 ? ax : a[0], b[0], p);
+      return chip(x, mix(a[1], b[1], p), h, t > 3 && h % 5 !== h % 6 ? '#B0392E' : GREEN); }).join('') +
+    (t > 6.4 ? text(800, 300, `here ${moved} of 10 change node (red). With 1,000 keys: 832.`, { size: 34, weight: 750, fill: '#B0392E' }) : '') +
+    steps(t, [
+      [0, 'Ten keys on five nodes', 'Placed by hash(key) % 5.'],
+      [1.2, 'A sixth node joins', 'The divisor becomes 6.'],
+      [3, 'Every key is worked out again', 'Red means its node changed.'],
+      [6.4, 'Almost everything moved', 'A new divisor gives nearly every key a new remainder.'],
+    ]));
+} };
+
+FILMS.line = { seconds: 0, draw: () => sheet(scene({ hops: 1, orphaned: true }) +
+  caption('Nodes get positions too', 'Walk right to find your node. Who owns the keys past the last one?')) };
+
+FILMS.ring = { seconds: 16, draw: t => sheet(scene({
+  hops: during(t, .3, 2.6),
+  orphaned: t >= 3,
+  bend: during(t, 5.3, 7.3),
+  rescue: during(t, 7.8, 9),
+  stretches: t >= 9.6,
+  joining: during(t, 11.4, 12.2),
+  moved: during(t, 13.2, 14.6),
+}) + steps(t, RING_STEPS)) };
+
+const V = [[12, 0], [33, 3], [58, 1], [77, 4], [96, 2], [118, 0], [134, 3], [156, 1], [178, 2], [196, 4], [214, 0], [236, 1], [258, 3], [279, 2], [301, 4], [318, 0], [337, 1], [352, 2]];
+const LUMPY = [[20, 0], [150, 1], [185, 2], [300, 3], [330, 4]];
+FILMS.vnodes = { seconds: 9, draw: t => {
+  const split = t >= 4;
+  const points = split ? V : LUMPY;
+  return sheet(ring(points) + keyDots(points) + marks(points, !split) +
+    text(800, 415, split ? 'many points per node' : 'one point per node', { size: 34, weight: 800 }) +
+    text(800, 465, split ? 'busiest ÷ quietest: 1.32' : 'busiest ÷ quietest: 2.04', { size: 32, weight: 750, fill: split ? GREEN : '#B0392E' }) +
+    steps(t, [
+      [0, 'One point each lands unevenly', 'Node 2 owns a huge stretch. Node 3 owns a sliver.'],
+      [4, 'Give each node many points', 'Same colour, same machine.'],
+      [6.5, 'The stretches even out', 'These are virtual nodes. The demo uses 100 per node.'],
+    ]));
+} };
+
+// Several keys, handed over one at a time, so mid-way some are served by the old node and some by the new.
+const MOVING = [ // key, row, copy starts, copy lands, ownership flips
+  [42, 330, 2.3, 3.5, 4.2],
+  [57, 450, 5.3, 6.5, 9],
+  [81, 570, 10.3, 11.5, 12.2],
+];
+FILMS.move = { seconds: 15, draw: t => {
+  const caps = [
+    [0, 'Three keys now belong to the new node', 'The old node still serves all of them.'],
+    [2, 'Key 42: copy it, then flip', 'Only key 42 changes hands. The rest carry on.'],
+    [5, 'Key 57: a write arrives mid-copy', 'It goes to the old node and to the new one.'],
+    [8.6, 'Key 57 flips', 'The new node is caught up, so requests go to it.'],
+    [10, 'Key 81: the same again', 'Keys 42 and 57 are already served by the new node.'],
+    [13, 'All moved, with no pause', 'Key 13 never changed owner, so it never moved.'],
+  ];
+  const keys = MOVING.map(([k, y, start, land, flip]) => {
+    const flipped = t >= flip, copy = during(t, start, land);
+    const written = k === 57 && t >= 7.4, newWritten = k === 57 && t >= 8.3;
+    return chip(380, y, `key ${k} · v${written ? 2 : 1}`, flipped ? LINE : HUES[1], 240) +
+      (copy > 0 ? chip(mix(380, 1220, copy), y, `key ${k} · v${newWritten ? 2 : 1}`, flipped ? GREEN : '#7FB8A0', 240) : '') +
+      line(flipped ? 700 : 900, y, flipped ? 940 : 660, y, { stroke: GREEN, sw: 7 }) +
+      `<path d="M0 0L-24 -14L-24 14z" fill="${GREEN}" transform="translate(${flipped ? 960 : 640} ${y}) rotate(${flipped ? 0 : 180})"/>` +
+      text(800, y - 18, 'requests', { size: 24, fill: MUTED });
+  }).join('');
+  const toOld = during(t, 6.7, 7.4), toNew = during(t, 7.6, 8.3);
+  return sheet(
+    text(800, 90, 'Where do requests for each key go?', { size: 40, weight: 800 }) +
+    node(380, 200, 1, { w: 440, h: 590, label: 'Old node' }) + node(1220, 200, 5, { w: 440, h: 590, label: 'New node' }) +
+    keys + chip(380, 700, 'key 13 · v1', HUES[1], 240) + text(800, 708, 'key 13 stays', { size: 24, fill: MUTED }) +
+    (t >= 6.7 && t < 7.4 ? chip(mix(800, 380, toOld), mix(150, 450, toOld), 'write v2', INK, 180) : '') +
+    (t >= 7.6 && t < 8.3 ? chip(mix(380, 1220, toNew), 510, 'write v2', INK, 180) : '') +
+    steps(t, caps));
+} };
+
+const RECAP = [
+  [0, 'remainder', 'Compute the node from the key', 'No directory to ask.'],
+  [3, 'reshuffle', 'Changing N moves almost everything', '832 of 1,000 keys, going from 5 nodes to 6.'],
+  [6, 'line', 'Give the nodes positions too', 'A key walks right to the first node.'],
+  [9, 'ring', 'Join the ends into a ring', 'Adding a node now moves 140 of 1,000.'],
+  [18, 'vnodes', 'Many points per node', 'The stretches even out.'],
+  [22, 'move', 'Move keys while serving', 'Copy, send writes to both, then flip.'],
+];
+const LENGTH = { remainder: 7, reshuffle: 7, line: 0, ring: 16, vnodes: 7, move: 15 };
+FILMS.recap = { seconds: 34, draw: t => {
+  const i = RECAP.filter(x => t >= x[0]).length - 1, [from, name, head, sub] = RECAP[i];
+  const to = i + 1 < RECAP.length ? RECAP[i + 1][0] : 34;
+  const inner = FILMS[name].draw(LENGTH[name] * during(t, from, to - .6));
+  // the recap has its own numbered caption, so cover the inner film's
+  return inner.replace('</svg>', box(0, 830, 1600, 138, { fill: PAPER, stroke: PAPER, r: 0 }) + caption(`${i + 1}/${RECAP.length} · ${head}`, sub) + '</svg>');
+} };
+
+const film = FILMS[location.hash.slice(1)] || FILMS.recap;
+const show = t => { document.body.innerHTML = film.draw(t); };
+const SPEED = .5814;
+window.__duration = film.seconds / SPEED;
+window.__seek = t => show(t * SPEED);
+show(film.seconds);
+</script>
+</body>

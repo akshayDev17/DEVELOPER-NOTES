@@ -1,0 +1,227 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Jump hash and hot keys</title>
+<!-- Source of the jh-* (jump hash) and hk-* (hot keys) pictures. Open with #j1..#j5 or #h1..#h6. -->
+<style>
+  body { margin: 0; background: #F8F4E9; }
+  svg { display: block; font-family: Inter, system-ui, sans-serif; fill: #1F2F4A; }
+</style>
+<body>
+<script>
+const INK = '#1F2F4A', MUTED = '#5A6475', PAPER = '#F8F4E9', CARD = '#FFFDF8', SAND = '#EEE7D6', LINE = '#8E95A3';
+const GREEN = '#17885C', MINT = '#D9F1E4', BLUE = '#D9E2F0', TEAL = '#2F5E8C';
+const HUES = ['#2F5E8C', '#8A5A9E', '#B5722A', '#4C7A3F', '#A8485C', GREEN];
+
+const text = (x, y, s, { size = 30, weight = 500, fill = INK, anchor = 'middle' } = {}) =>
+  `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}">${s}</text>`;
+const box = (x, y, w, h, { fill = CARD, stroke = INK, r = 14, sw = 2.5, dash = '' } = {}) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-dasharray="${dash}"/>`;
+const line = (x1, y1, x2, y2, { stroke = INK, sw = 3, dash = '' } = {}) =>
+  `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${sw}" stroke-dasharray="${dash}"/>`;
+const dot = (x, y, r, fill, stroke = 'none') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="3"/>`;
+const chip = (x, y, s, fill = GREEN, w = 90) =>
+  box(x - w / 2, y - 24, w, 48, { fill, stroke: PAPER, r: 10, sw: 2 }) + text(x, y + 9, s, { size: 25, weight: 750, fill: '#fff' });
+const caption = (head, sub) => text(800, 885, head, { size: 44, weight: 800, fill: GREEN }) + text(800, 936, sub, { size: 32 });
+// A moving picture loops with no controls, so every step says where it is: "2/4 · ...".
+const steps = (t, list) => {
+  const i = list.filter(([at]) => t >= at).length - 1, [, head, sub] = list[i];
+  return caption(`${i + 1}/${list.length} · ${head}`, sub);
+};
+const sheet = body => `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="968" viewBox="0 0 1600 968">
+  <defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#EDE6D5" stroke-width="1.5"/></pattern></defs>
+  <rect width="1600" height="968" fill="${PAPER}"/><rect width="1600" height="968" fill="url(#grid)"/>${body}</svg>`;
+
+const clamp = v => Math.min(1, Math.max(0, v));
+const ease = v => v < .5 ? 4 * v ** 3 : 1 - (2 - 2 * v) ** 3 / 2;
+const during = (t, from, to) => ease(clamp((t - from) / (to - from)));
+const mix = (a, b, p) => a + (b - a) * p;
+
+const node = (x, y, i, { w = 190, h = 110, label = `Node ${i + 1}`, stroke = HUES[i] } = {}) =>
+  box(x - w / 2, y, w, h, { stroke, sw: 4 }) + text(x, y + 42, label, { size: 30, weight: 800, fill: stroke });
+
+const FILMS = {};
+const RED = '#B0392E';
+const still = (body, head, sub) => ({ seconds: 0, draw: () => sheet(body() + caption(head, sub)) });
+const title = s => text(800, 90, s, { size: 42, weight: 800 });
+
+// --- jump consistent hash: the same arithmetic as the repo's jump() ------------
+// like the repo: jump() gets hash(key), never the raw key (FNV-1a)
+const hashKey = s => [...s].reduce((h, c) => ((h ^ BigInt(c.charCodeAt(0))) * 1099511628211n) & 0xFFFFFFFFFFFFFFFFn, 14695981039346656037n);
+const jumpPath = (key, n) => {
+  let k = hashKey(`booking:${key}:padding-so-short-keys-mix`), b = -1, j = 0;
+  const path = [];
+  while (j < n) {
+    b = j; path.push(b);
+    k = (k * 2862933555777941757n + 1n) & 0xFFFFFFFFFFFFFFFFn;
+    j = Math.floor((b + 1) * (2147483648 / Number((k >> 33n) + 1n)));
+  }
+  return path;
+};
+const bucketOf = (key, n) => jumpPath(key, n).pop();
+const KEYS = [3, 8, 14, 21, 27, 33, 40, 46, 52, 59, 65, 71];
+const bx = (b, n) => 800 + (b - (n - 1) / 2) * 300;
+const bucket = (x, b, o = 1) => `<g opacity="${o}">${box(x - 130, 300, 260, 480, { stroke: HUES[b], sw: 4 })}${text(x, 345, `bucket ${b}`, { size: 32, weight: 800, fill: HUES[b] })}</g>`;
+const spot = (key, n) => {
+  const b = bucketOf(key, n), nth = KEYS.filter(k => k < key && bucketOf(k, n) === b).length;
+  return [bx(b, n) + (nth % 2 ? 55 : -55), 400 + Math.floor(nth / 2) * 60];
+};
+
+FILMS.j1 = still(() =>
+  box(120, 160, 620, 600, { sw: 4 }) + text(430, 220, 'the ring', { size: 36, weight: 800 }) +
+  [0, 1, 2, 3, 4, 5, 6, 7].map(i => box(170, 260 + i * 56, 520, 46, { stroke: LINE, sw: 2, r: 8 }) +
+    text(430, 292 + i * 56, `point ${i + 1}  →  node`, { size: 24, fill: MUTED })).join('') +
+  text(430, 735, '… 500 points, sorted, on every client', { size: 26, weight: 750, fill: RED }) +
+  box(880, 330, 600, 220, { fill: SAND, sw: 4, dash: '14 10' }) + text(1180, 430, 'f(h, N)  ?', { size: 56, weight: 800 }) +
+  text(1180, 490, 'nothing stored', { size: 28, fill: MUTED }),
+  'Can a function replace the ring?', 'It takes the hashed key and the node count, and returns a bucket number.');
+
+FILMS.j2 = { seconds: 12, draw: t => {
+  const stage = t < 2 ? 1 : t < 5 ? 2 : t < 8 ? 3 : 4, from = Math.max(1, stage - 1);
+  const at = [0, 0, 2, 5, 8][stage], p = stage === 1 ? 1 : during(t, at + .6, at + 2);
+  const slide = stage === 1 ? 1 : during(t, at, at + .6);
+  let out = title(`${stage} bucket${stage > 1 ? 's' : ''}`);
+  for (let b = 0; b < stage; b++) out += bucket(mix(bx(b, from), bx(b, stage), slide), b, b === stage - 1 && stage > 1 ? slide : 1);
+  out += KEYS.map(k => {
+    const [x1, y1] = spot(k, from), [x2, y2] = spot(k, stage), moved = stage > 1 && bucketOf(k, stage) !== bucketOf(k, from);
+    const x0 = x1 - bx(bucketOf(k, from), from) + mix(bx(bucketOf(k, from), from), bx(bucketOf(k, from), stage), slide);
+    return chip(mix(x0, x2, p), mix(y1, y2, p), k, moved && p > 0 ? GREEN : TEAL, 90);
+  }).join('');
+  return sheet(out + steps(t, [
+    [0, 'One bucket holds every key', 'There is nothing to decide yet.'],
+    [2, 'Add bucket 1: each key moves with chance 1/2', 'Green keys moved. Nothing else did.'],
+    [5, 'Add bucket 2: chance 1/3', 'Keys only ever move into the new bucket.'],
+    [8, 'Add bucket 3: chance 1/4', 'Step j to j+1: move with chance 1/(j+1).'],
+  ]));
+} };
+
+// a key that moves at least once among the first 5 buckets and again among buckets 6..8
+const KEY = Array.from({ length: 999 }, (_, i) => i + 1).find(k => { const w = jumpPath(k, 8); return w.length === 3 && w[1] < 5 && w[1] > 1 && w[2] > 4; });
+const flips = (n, y) => Array.from({ length: n }, (_, i) => {
+  const b = i, moves = b === 0 || jumpPath(KEY, b + 1).pop() === b, x = 260 + i * 160;
+  return box(x - 65, y, 130, 120, { fill: moves ? MINT : CARD, stroke: moves ? GREEN : LINE, sw: moves ? 5 : 2 }) +
+    text(x, y + 45, `N = ${b + 1}`, { size: 24, fill: MUTED }) + text(x, y + 95, b === 0 ? 'start' : moves ? 'move' : 'stay', { size: 32, weight: 800, fill: moves ? GREEN : INK });
+}).join('');
+
+FILMS.j3 = { seconds: 10, draw: t => sheet(
+  title(`coin flips for key ${KEY}, seeded by the key itself`) +
+  flips(Math.min(5, 1 + Math.floor(during(t, .5, 3) * 4.01)), 220) +
+  text(180, 180, 'asked for 5 buckets', { anchor: 'start', weight: 750 }) +
+  (t >= 4 ? text(180, 460, 'asked for 8 buckets', { anchor: 'start', weight: 750 }) + flips(Math.min(8, 5 + Math.floor(during(t, 5, 7) * 3.01)), 500) : '') +
+  steps(t, [
+    [0, 'Flip once for each new bucket', 'The key seeds the generator, so its flips never change.'],
+    [4, 'Ask again with more buckets', 'The first five flips come out the same.'],
+    [7.2, 'Only the new flips can move the key', 'And a move always goes to the bucket just added.'],
+  ])) };
+
+const WALK = jumpPath(KEY, 8), lx = b => 150 + b * 185;
+FILMS.j4 = { seconds: 11, draw: t => {
+  let out = title(`key ${KEY}, 8 buckets`) + Array.from({ length: 8 }, (_, b) =>
+    box(lx(b) - 70, 520, 140, 110, { sw: 3 }) + text(lx(b), 585, b, { size: 40, weight: 800 })).join('');
+  WALK.slice(1).forEach((b, i) => {
+    const p = during(t, 2 + i * 2, 3.2 + i * 2), a = WALK[i];
+    if (p > 0) out += `<path d="M${lx(a)} 510Q${(lx(a) + lx(b)) / 2} ${510 - 90 - (b - a) * 40} ${lx(b)} 510" fill="none" stroke="${GREEN}" stroke-width="7" stroke-dasharray="1400" stroke-dashoffset="${1400 * (1 - p)}"/>` +
+      (p > .95 ? dot(lx(b), 510, 14, GREEN) : '');
+  });
+  out += dot(lx(0), 510, 14, GREEN) + text(800, 730, 'next jump:  j = floor((b + 1) / r),  r drawn from (0, 1]', { size: 34, weight: 750 });
+  const end = WALK[WALK.length - 1];
+  return sheet(out + steps(t, [
+    [0, 'Start in bucket 0', 'Most flips say stay. Do not flip them one by one.'],
+    [2, 'Draw where the next move happens', 'Then jump straight there.'],
+    [8, `The next jump would pass 7: answer ${end}`, 'About ln N jumps, and nothing stored.'],
+  ]));
+} };
+
+FILMS.j5 = still(() =>
+  title('what a bare bucket number cannot do') +
+  [0, 1, 2, 3, 4].map(b => bucket(bx(b, 5), b)).join('') +
+  text(bx(2, 5), 560, '✕ dies', { size: 56, weight: 800, fill: RED }) +
+  text(bx(4, 5), 540, 'only the', { size: 30, weight: 750 }) + text(bx(4, 5), 585, 'last can go', { size: 30, weight: 750 }),
+  'Buckets grow and shrink at the end only', 'If a middle machine dies, a replacement takes the same bucket number.');
+
+// --- hot keys ------------------------------------------------------------------
+const NX = i => 60 + 296 * (i + .5);
+const five = (y, h) => [0, 1, 2, 3, 4].map(i => node(NX(i), y, i, { w: 250, h })).join('');
+const app = (s = 'Booking app') => box(560, 50, 480, 110) + text(800, 120, s, { size: 38, weight: 800 });
+const flow = (t, from, to, fill, label, period = 1.2, delay = 0) => {
+  if (t < delay) return '';
+  const p = ((t - delay) % period) / period;
+  return chip(mix(from[0], to[0], p), mix(from[1], to[1], p), label, fill, 150);
+};
+
+FILMS.h1 = { seconds: 9, draw: t => sheet(
+  app('Visitors') + five(520, 260) + text(NX(2), 640, 'hotel:9', { size: 34, weight: 800, fill: t >= 3 ? RED : INK }) +
+  [0, 1, 3, 4].map(i => flow(t, [800, 170], [NX(i), 540], TEAL, 'read', 2.4, i * .3)).join('') +
+  (t >= 3 ? [0, .2, .4, .6, .8, 1].map(d => flow(t, [800, 170], [NX(2), 540], RED, 'hotel:9', 1.2, 3 + d)).join('') +
+    box(NX(2) - 140, 505, 280, 290, { fill: 'none', stroke: RED, sw: 9 }) : '') +
+  steps(t, [
+    [0, 'Keys are spread evenly', 'Each node gets a similar number of requests.'],
+    [3, 'One hotel goes viral', 'Its one key has one home, so one node takes the flood.'],
+    [6.5, 'Virtual nodes cannot help', 'They spread keys, not the requests for one key.'],
+  ])) };
+
+FILMS.h2 = still(() =>
+  title('requests per key, last 60 seconds') +
+  [['hotel:9', 48000], ['hotel:31', 310], ['hotel:4', 290], ['hotel:77', 275]].map(([k, v], i) =>
+    text(250, 240 + i * 130, k, { size: 34, weight: 800 }) + box(400, 195 + i * 130, Math.max(14, v / 48000 * 900), 70, { fill: i ? TEAL : RED, stroke: PAPER, r: 8 }) +
+    text(430 + Math.max(14, v / 48000 * 900), 242 + i * 130, v.toLocaleString('en-US'), { anchor: 'start', size: 30 })).join(''),
+  'Count, then treat only the hot key', 'Too many keys to count exactly? A Count-Min Sketch estimates the busiest ones.');
+
+FILMS.h3 = { seconds: 9, draw: t => sheet(
+  app('Visitors') + node(800, 620, 2, { w: 320, h: 160, label: 'Node 3' }) + text(800, 730, 'hotel:9', { size: 30 }) +
+  (t >= 2 ? box(620, 330, 360, 130, { fill: MINT, stroke: GREEN, sw: 5 }) + text(800, 405, 'cache: hotel:9', { size: 34, weight: 800 }) : '') +
+  [0, .3, .6, .9].map(d => flow(t, [800, 170], [800, t >= 2 ? 350 : 640], t >= 2 ? GREEN : RED, 'read', 1.2, d)).join('') +
+  steps(t, [
+    [0, 'Every read hits Node 3', 'Reads of the same page, again and again.'],
+    [2, 'Put the page in a cache', 'The cache answers.'],
+    [5.5, 'Node 3 stays cold', 'Only a miss or an expiry reaches it.'],
+  ])) };
+
+FILMS.h4 = { seconds: 11, draw: t => {
+  const copies = t >= 2;
+  return sheet(app('Visitors') + five(520, 260) + [2, 0, 4].map((i, n) => n === 0 || copies ?
+      chip(NX(i), 650, 'hotel:9', n ? '#7FB8A0' : HUES[2], 190) + text(NX(i), 715, n ? 'read copy' : 'primary', { size: 26, fill: MUTED }) : '').join('') +
+    (copies && t < 7 ? [0, 2, 4].map((i, n) => flow(t, [800, 170], [NX(i), 540], GREEN, 'read', 1.4, 2 + n * .4)).join('') : '') +
+    (t >= 7 ? flow(t, [800, 170], [NX(2), 540], INK, 'write', 2.4, 7) + (t >= 8.4 ? [0, 4].map(i => flow(t, [NX(2), 620], [NX(i), 620], INK, 'copy', 2.4, 8.4)).join('') : '') : '') +
+    steps(t, [
+      [0, 'Only Node 3 has hotel:9', 'Every read of it lands there.'],
+      [2, 'Keep read copies on other nodes', 'Reads can go to any of the three.'],
+      [7, 'A write still hits one primary', 'Then every copy has to be updated.'],
+    ]));
+} };
+
+FILMS.h5 = { seconds: 10, draw: t => {
+  const salted = t >= 3;
+  return sheet(app('Page views') + five(520, 260) +
+    (salted ? [0, 1, 2, 3, 4].map(i => chip(NX(i), 650, `hotel:9:${i}`, HUES[i], 200)).join('') : chip(NX(2), 650, 'hotel:9', RED, 190)) +
+    (salted ? [0, 1, 2, 3, 4].map(i => flow(t, [800, 170], [NX(i), 540], INK, '+1 view', 1.5, 3 + i * .3)).join('') :
+      [0, .25, .5, .75].map(d => flow(t, [800, 170], [NX(2), 540], RED, '+1 view', 1, d)).join('')) +
+    steps(t, [
+      [0, 'Every view is a write to one key', 'A cache and read copies do not absorb writes.'],
+      [3, 'Salt the key: split it into parts', 'Each write adds a random suffix, so it goes to one part.'],
+      [7, 'The load is shared', 'The demo here uses 5 parts.'],
+    ]));
+} };
+
+FILMS.h6 = { seconds: 10, draw: t => {
+  const ask = during(t, 1, 2.8), back = during(t, 4, 6);
+  const COUNTS = [203, 198, 191, 207, 201];
+  return sheet(app('How many views?') + five(520, 260) +
+    COUNTS.map((c, i) => chip(NX(i), 650, `part ${i}: ${c}`, HUES[i], 200) +
+      (t >= 1 && t < 2.8 ? chip(mix(800, NX(i), ask), mix(170, 540, ask), 'read', INK, 110) : '') +
+      (t >= 4 && t < 6 ? chip(mix(NX(i), 800, back), mix(540, 300, back), c, HUES[i], 110) : '')).join('') +
+    (t >= 6 ? box(600, 250, 400, 110, { fill: MINT, stroke: GREEN, sw: 5 }) + text(800, 320, `total ${COUNTS.reduce((a, b) => a + b)}`, { size: 44, weight: 800 }) : '') +
+    steps(t, [
+      [0, 'No node has the whole count', 'So a read asks every part.'],
+      [4, 'Gather the answers', 'This is scatter-gather.'],
+      [6, 'Add them up', 'Reads now cost five requests, so salt only hot keys.'],
+    ]));
+} };
+
+const film = FILMS[location.hash.slice(1)] || FILMS.j1;
+const show = t => { document.body.innerHTML = film.draw(t); };
+const SPEED = .5814;
+window.__duration = film.seconds / SPEED;
+window.__seek = t => show(t * SPEED);
+show(film.seconds);
+</script>
+</body>

@@ -1,0 +1,203 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>What the channel promises</title>
+<!-- Source of the socket-pro-* still and GIFs. Open with #stream, #framing, #loss, #udp, #receipt, #goodbye or #timewait.
+     The drawing helpers are the same as in socket-invention.html. -->
+<style>
+  body { margin: 0; background: #F8F4E9; }
+  svg { display: block; font-family: Inter, system-ui, sans-serif; fill: #1F2F4A; }
+</style>
+<body>
+<script>
+const INK = '#1F2F4A', MUTED = '#5A6475', PAPER = '#F8F4E9', CARD = '#FFFDF8', SAND = '#EEE7D6', LINE = '#8E95A3';
+const GREEN = '#17885C', MINT = '#D9F1E4', BLUE = '#D9E2F0', TEAL = '#2F5E8C';
+
+const text = (x, y, s, { size = 28, weight = 450, fill = INK, anchor = 'middle' } = {}) =>
+  `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}">${s}</text>`;
+const box = (x, y, w, h, { fill = CARD, stroke = INK, r = 14, sw = 2.5, dash = '' } = {}) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-dasharray="${dash}"/>`;
+const sheet = body => `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="968" viewBox="0 0 1600 968">
+  <defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#EDE6D5" stroke-width="1.5"/></pattern></defs>
+  <rect width="1600" height="968" fill="${PAPER}"/><rect width="1600" height="968" fill="url(#grid)"/>${body}</svg>`;
+
+const clamp = v => Math.min(1, Math.max(0, v));
+const ease = v => v < .5 ? 4 * v ** 3 : 1 - (2 - 2 * v) ** 3 / 2;
+const during = (t, from, to) => ease(clamp((t - from) / (to - from)));
+const chip = ([x, y], s, fill = GREEN, w = 150) => box(x - w / 2, y - 26, w, 52, { fill, stroke: PAPER, sw: 3, r: 9 }) + text(x, y + 9, s, { size: 25, weight: 750, fill: CARD });
+// A chip in flight exists only between its two times. `stop` below 1 ends the flight part of the way.
+const fly = (t, from, to, a, b, s, fill, stop = 1) => {
+  if (t < from || t >= to) return '';
+  const p = during(t, from, to) * stop;
+  return chip([a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p], s, fill);
+};
+const cross = ([x, y]) => `<path d="M${x - 24} ${y - 24}l48 48m0-48l-48 48" stroke="${INK}" stroke-width="10" stroke-linecap="round"/>`;
+const bar = (x, y, w, p, label) => text(x + w / 2, y - 12, label, { size: 24, weight: 700 }) + box(x, y, w, 26, { r: 13, sw: 2 }) + box(x, y, Math.max(26, w * p), 26, { r: 13, sw: 0, stroke: 'none', fill: GREEN });
+
+// Two machines with a network between them. The left one is always the booking app's laptop.
+const L = 340, R = 1260, OUT = 640, BACK = 720;
+const machine = (x, title, name, { lines = [], dim = false } = {}) => `<g opacity="${dim ? .3 : 1}">` +
+  box(x, 30, 620, 800, { fill: 'none', sw: 3, dash: '16 10' }) + text(x + 310, 74, title, { size: 30, weight: 800 }) +
+  box(x + 30, 100, 560, 280) + text(x + 310, 146, name, { size: 34, weight: 800 }) +
+  lines.map(([s, how], i) => (how === 'lit' || how === 'wait' || how === 'bad' ? box(x + 60, 166 + i * 46, 500, 40, { r: 8, sw: 0, stroke: 'none', fill: how === 'lit' ? GREEN : how === 'wait' ? BLUE : INK }) : '') +
+    text(x + 310, 195 + i * 46, s, { size: 27, weight: 700, fill: how === 'lit' || how === 'bad' ? CARD : how === 'done' ? MUTED : INK })).join('') +
+  box(x + 20, 440, 580, 370, { fill: SAND, stroke: LINE, sw: 2 }) + text(x + 44, 478, 'Kernel', { size: 27, weight: 800, anchor: 'start', fill: MUTED }) + '</g>';
+const socket = (x, title, sub, slot = '', { dim = false, lit = false } = {}) => `<g opacity="${dim ? .3 : 1}">` +
+  box(x + 50, 500, 520, 280, { sw: lit ? 6 : 2.5, stroke: lit ? GREEN : INK }) + text(x + 310, 540, title, { size: 28, weight: 800 }) +
+  text(x + 310, 576, sub, { size: 24, weight: 600, fill: MUTED }) + box(x + 70, 596, 480, 164, { r: 10, sw: 2, stroke: LINE, fill: PAPER, dash: '8 7' }) +
+  (slot ? text(x + 310, 752, slot, { size: 21, weight: 600, fill: MUTED }) : '') + '</g>';
+const wire = broken => `<path d="M600 ${OUT + 40}H1000" stroke="${broken ? LINE : GREEN}" stroke-width="7" stroke-dasharray="${broken ? '14 16' : ''}"/>` + text(800, OUT + 90, 'network', { size: 25, weight: 750, fill: MUTED });
+const scene = (left, right, rest) => sheet(left + right + rest);
+const LAPTOP = 'Laptop', SERVER = 'Database server';
+
+const caption = (t, captions) => {
+  const i = captions.findLastIndex(([at]) => t >= at), [, title, sub] = captions[i];
+  return text(800, 882, (captions.length > 1 ? `${i + 1}/${captions.length} · ` : '') + title, { size: 43, weight: 750, fill: GREEN }) + text(800, 934, sub, { size: 32, weight: 550 });
+};
+// The three queries as one run of bytes: part(a, b) draws the stretch from a to b, measured in queries.
+const part = (x, y, a, b) => [0, 1, 2].map(i => {
+  const from = Math.max(a, i), to = Math.min(b, i + 1);
+  return to > from ? box(x + (from - a) * 150, y, (to - from) * 150, 56, { r: 0, sw: 2, stroke: PAPER, fill: [TEAL, GREEN, INK][i] }) +
+    text(x + ((from + to) / 2 - a) * 150, y + 38, `query ${i + 1}`.slice(0, to - from < 1 ? 3 : 7), { size: 24, weight: 750, fill: CARD }) : '';
+}).join('');
+
+const FILMS = {};
+
+FILMS.stream = { seconds: 24, draw: t => {
+  const caps = [
+    [0, 'the app sends three queries', 'Three separate calls to send.'],
+    [6.4, 'they arrive in Postgres’s buffer', 'The buffer keeps bytes, one after another.'],
+    [11.4, 'Postgres reads: one and a half', 'recv takes whatever is there, up to the size asked.'],
+    [15.6, 'and reads again: the rest', 'Two reads for three sends.'],
+    [19.4, 'a socket carries a stream of bytes', 'It does not remember where each send ended.'],
+  ];
+  const sent = [1.2, 2.8, 4.4];
+  const landed = sent.filter(at => t >= at + 2.6).length;
+  return scene(machine(30, LAPTOP, 'Booking app', { lines: sent.map((at, i) => [`send(query ${i + 1})`, t >= at && t < at + 1.4 ? 'lit' : t >= at + 1.4 ? 'done' : '']) }),
+    machine(950, SERVER, 'Postgres', { lines: [['recv()', t >= 11.4 && t < 15.6 ? 'lit' : t >= 15.6 ? 'done' : ''], ['recv()', t >= 15.6 && t < 19.4 ? 'lit' : t >= 19.4 ? 'done' : '']] }),
+    socket(30, 'app’s socket', 'joined to Postgres') + socket(950, 'Postgres’s socket', 'joined to the app', 'waiting bytes') + wire() +
+    sent.map((at, i) => fly(t, at, at + 2.6, [L, 660], [R, 660], `query ${i + 1}`, [TEAL, GREEN, INK][i])).join('') +
+    (t < 11.4 ? part(1035, 650, 0, landed) : t < 15.6 ? part(1147, 650, 1.5, 3) : '') +
+    (t >= 11.4 ? part(1042, 250, 0, 1.5) : '') + (t >= 15.6 ? part(1147, 312, 1.5, 3) : '') + caption(t, caps));
+} };
+
+FILMS.framing = { seconds: 1, draw: () => {
+  // PostgreSQL's simple query message: type 'Q', a 4-byte length that counts itself and the text, the text, a zero byte.
+  const cells = ['51', '00', '00', '00', '0D', 'S', 'E', 'L', 'E', 'C', 'T', '␣', '1', '00'];
+  const x = i => 100 + i * 100;
+  const brace = (a, b, label, sub, fill) => box(x(a) + 4, 420, (b - a) * 100 - 8, 14, { r: 7, sw: 0, stroke: 'none', fill }) +
+    text((x(a) + x(b)) / 2, 480, label, { size: 32, weight: 800 }) + text((x(a) + x(b)) / 2, 520, sub, { size: 25, weight: 600, fill: MUTED });
+  return sheet(text(800, 130, 'one query, as it goes on the wire', { size: 36, weight: 800 }) +
+    cells.map((c, i) => box(x(i), 280, 100, 110, { r: 0, fill: i === 0 ? MINT : i < 5 ? BLUE : CARD }) + text(x(i) + 50, 350, c, { size: 40, weight: 750 })).join('') +
+    brace(0, 1, 'type', 'Q = a query', GREEN) + brace(1, 5, 'length = 13', '4 bytes of length + 9 of text', TEAL) + brace(5, 14, 'SELECT 1', '8 characters and a closing zero', INK) +
+    box(250, 590, 1100, 190) + text(800, 645, 'how Postgres reads it', { size: 29, weight: 800 }) +
+    text(800, 695, '1 byte: what kind of message → 4 bytes: how long → that many bytes', { size: 29, weight: 600 }) +
+    text(800, 745, 'The next byte after that starts the next message.', { size: 27, weight: 550, fill: MUTED }) +
+    caption(0, [[0, 'framing: the programs mark the edges', 'Write the length first. The reader then knows where to stop.']]));
+} };
+
+FILMS.loss = { seconds: 33, draw: t => {
+  const caps = [
+    [0, 'three messages, 14 bytes each', 'Every byte has a number. These start at 1001, 1015 and 1029.'],
+    [3, 'the first one arrives', 'Postgres’s kernel answers: ACK 1015, “next I expect byte 1015”.'],
+    [8, 'the second one is lost', 'The app’s kernel still has its copy.'],
+    [12, 'the third one arrives', 'It is held back: bytes 1015 to 1028 are missing.'],
+    [16, 'ACK 1015 again', '“I am still waiting for 1015.”'],
+    [19.6, 'the app’s kernel waits, then resends', 'Its timer runs out and the same bytes go again.'],
+    [25, 'the gap is filled', 'Now Postgres gets the second and third, in order.'],
+    [28.6, 'ACK 1043: all received', 'The app’s kernel can throw its copies away. This is TCP.'],
+  ];
+  const A = [L, 660], B = [R, 660];
+  const copies = [['1001', 6.6], ['1015', 30.8], ['1029', 30.8]].map(([n, gone], i) => t < gone ? chip([175 + i * 165, 692], n, [TEAL, GREEN, INK][i]) : '').join('');
+  const got = t >= 27.4 ? 3 : t >= 5 ? 1 : 0;
+  return scene(machine(30, LAPTOP, 'Booking app'), machine(950, SERVER, 'Postgres', { lines: [1, 2, 3].slice(0, got).map(n => [`got message ${n}`, 'done']) }),
+    socket(30, 'app’s socket', 'keeps a copy until acknowledged', 'copies of what was sent') + socket(950, 'Postgres’s socket', 'hands over only in order', 'held back') + wire() + copies +
+    (t >= 14.6 && t < 27.4 ? chip([R + 100, 700], '1029', INK) : '') +
+    fly(t, 3, 5, A, B, '1001', TEAL) + fly(t, 5.4, 7.2, [R, BACK], [L, BACK], 'ACK 1015', MUTED) +
+    fly(t, 8, 10.4, A, B, '1015', GREEN, .5) + (t >= 10.4 && t < 12 ? cross([800, 660]) : '') +
+    fly(t, 12.4, 14.6, A, B, '1029', INK) + fly(t, 16.4, 18.6, [R, BACK], [L, BACK], 'ACK 1015', MUTED) +
+    (t >= 19.6 && t < 23 ? bar(620, 540, 360, clamp((t - 19.6) / 3.2), 'resend timer') : '') + fly(t, 23, 25.4, A, B, '1015', GREEN) +
+    (t >= 25.4 && t < 27.4 ? chip([R - 100, 700], '1015', GREEN) : '') + fly(t, 28.8, 30.8, [R, BACK], [L, BACK], 'ACK 1043', MUTED) + caption(t, caps));
+} };
+
+FILMS.udp = { seconds: 20, draw: t => {
+  const caps = [
+    [0, 'the app reports live numbers', 'Seats sold, sent to a dashboard on another machine.'],
+    [3, '41 is sent once', 'No connection to set up, no copy kept.'],
+    [7.4, '42 is lost', 'Nobody notices, and nobody resends it.'],
+    [11.8, '43 arrives', 'The dashboard moves straight on to the newer number.'],
+    [15.6, 'send it once and move on: UDP', 'A late 42 would be useless now.'],
+  ];
+  const A = [L, 660], B = [R, 660];
+  return scene(machine(30, LAPTOP, 'Booking app', { lines: [41, 42, 43].map((n, i) => [`sendto(“${n} sold”)`, t >= 3 + i * 4.4 && t < 4.4 + i * 4.4 ? 'lit' : t >= 4.4 + i * 4.4 ? 'done' : '']) }),
+    machine(950, 'Dashboard machine', 'Dashboard', { lines: [[t >= 14.2 ? '43 seats sold' : t >= 5.6 ? '41 seats sold' : 'waiting …', t >= 5.6 ? '' : 'wait']] }),
+    socket(30, 'app’s UDP socket', 'keeps no copy') + socket(950, 'dashboard’s UDP socket', 'no resends, no ordering') + wire() +
+    fly(t, 3, 5.6, A, B, '41 sold', TEAL) + fly(t, 7.4, 9.8, A, B, '42 sold', GREEN, .5) + (t >= 9.8 && t < 11.8 ? cross([800, 660]) : '') +
+    fly(t, 11.8, 14.2, A, B, '43 sold', INK) + caption(t, caps));
+} };
+
+FILMS.receipt = { seconds: 28, draw: t => {
+  const caps = [
+    [0, 'the app calls send', 'A booking query.'],
+    [2.6, 'send has returned', 'Your own kernel took a copy. Nothing has left the laptop yet.'],
+    [7, 'now it crosses the network', 'This could still fail.'],
+    [11, 'ACK: it reached Postgres’s kernel', 'Postgres, the program, has not seen it.'],
+    [16, 'Postgres calls recv', 'Now the program has the query.'],
+    [20, 'Postgres replies: “booked”', 'Sent by the program, after it did the work.'],
+    [25, 'only a reply proves it was handled', 'A send that returns proves only that a copy was taken.'],
+  ];
+  const A = [L, 660], B = [R, 660];
+  return scene(machine(30, LAPTOP, 'Booking app', { lines: [['send(query)', t >= 2.6 ? 'done' : 'lit'], ['recv()', t >= 24 ? 'done' : t >= 4 ? 'wait' : '']] }),
+    machine(950, SERVER, 'Postgres', { lines: [[t >= 7 && t < 16 ? 'busy with other work' : 'recv()', t >= 16 && t < 18.4 ? 'lit' : t >= 18.4 ? 'done' : ''], ['send(“booked”)', t >= 20 && t < 22 ? 'lit' : t >= 22 ? 'done' : '']] }),
+    socket(30, 'app’s socket', 'send buffer', 'kept until acknowledged') + socket(950, 'Postgres’s socket', 'receive buffer', 'waiting bytes') + wire() +
+    (t >= 1.2 && t < 2.6 ? chip([L, 250 + 410 * during(t, 1.2, 2.6)], 'query', TEAL) : '') + (t >= 2.6 && t < 12.8 ? chip([L, 700], 'query', TEAL) : '') +
+    fly(t, 7.4, 10, A, B, 'query', TEAL) + (t >= 10 && t < 16.4 ? chip([R, 700], 'query', TEAL) : '') + fly(t, 11, 12.8, [R, BACK], [L, BACK], 'ACK', MUTED) +
+    fly(t, 16.4, 18, [R, 700], [R, 300], 'query', TEAL) + fly(t, 21, 23.6, B, A, 'booked', GREEN) + (t >= 23.6 ? chip([L, 320], 'booked', GREEN) : '') + caption(t, caps));
+} };
+
+FILMS.goodbye = { seconds: 30, draw: t => {
+  const caps = [
+    [0, 'the app closes its socket', 'Its kernel tells the other side.'],
+    [3, 'FIN: “no more from me”', 'It travels like data does.'],
+    [6.6, 'Postgres’s recv returns 0', '0 means finished. Postgres closes too.'],
+    [11, 'second run: the laptop loses power', 'No close, no FIN. Nothing is sent at all.'],
+    [15.6, 'Postgres is still waiting', 'A silent app and a dead one look the same.'],
+    [19.6, 'so it sends a probe: are you there?', 'A heartbeat, repeated now and then.'],
+    [25.4, 'no answer: give up and close', 'Only asking can find a silent loss.'],
+  ];
+  const dead = t >= 11;
+  return scene(machine(30, LAPTOP, 'Booking app', { dim: dead, lines: [['close()', dead ? 'done' : t >= 1 ? 'lit' : '']] }),
+    machine(950, SERVER, 'Postgres', { lines: [dead ? [t >= 25.4 ? 'no answer → close()' : 'recv()  …', t >= 25.4 ? 'lit' : 'wait'] : [t >= 6.6 ? 'recv() → 0, close()' : 'recv()  …', t >= 6.6 ? 'lit' : 'wait']] }),
+    socket(30, 'app’s socket', !dead && t >= 3 ? 'closed' : 'open', '', { dim: dead }) +
+    socket(950, 'Postgres’s socket', (!dead && t >= 6.6) || t >= 25.4 ? 'closed' : 'looks open', '', { dim: (!dead && t >= 9) || t >= 25.4 }) + wire(dead) +
+    fly(t, 3, 5.8, [L, 660], [R, 660], 'FIN', INK) + fly(t, 19.8, 22.6, [R, 660], [L, 660], 'probe', MUTED, .7) + (t >= 22.6 && t < 24 ? cross([620, 660]) : '') +
+    (t >= 22.6 && t < 25.4 ? bar(620, 540, 360, clamp((t - 22.6) / 2.6), 'waiting for an answer') : '') + caption(t, caps));
+} };
+
+FILMS.timewait = { seconds: 36, draw: t => {
+  const caps = [
+    [0, 'this time Postgres closes first', 'It is about to restart.'],
+    [2.6, 'four short messages end a connection', 'FIN and ACK from the server, then FIN and ACK from the app.'],
+    [12.4, 'the first to close must wait: TIME-WAIT', 'Late bytes may still arrive, and the last ACK may be lost.'],
+    [19, 'Postgres starts again: bind(5432)', 'The old connection is still being remembered.'],
+    [22.4, 'address already in use', 'What a server sees when it has not asked to reuse the address.'],
+    [28, 'set SO_REUSEADDR before bind', 'On every start. Then the restart works.'],
+  ];
+  const A = [L, 660], B = [R, 660];
+  const line = t < 19 ? ['close()', 'lit'] : t < 22.4 ? ['bind(5432)', 'lit'] : t < 28 ? ['bind(5432) ✗ in use', 'bad'] : t < 31 ? ['SO_REUSEADDR, bind(5432)', 'lit'] : ['bind(5432) ✓', 'lit'];
+  return scene(machine(30, LAPTOP, 'Booking app', { lines: [t >= 7.6 ? ['close()', t >= 12.4 ? 'done' : 'lit'] : ['recv()  …', 'wait']] }),
+    machine(950, SERVER, 'Postgres', { lines: [line] }),
+    socket(30, 'app’s socket', t >= 12.4 ? 'gone' : 'open', '', { dim: t >= 12.4 }) +
+    socket(950, 'old connection on 5432', t >= 12.4 ? 'TIME-WAIT' : 'closing', '', { lit: t >= 12.4 }) + wire() +
+    fly(t, 2.8, 5, B, A, 'FIN', INK) + fly(t, 5.2, 7.2, [L, BACK], [R, BACK], 'ACK', MUTED) + fly(t, 7.8, 10, A, B, 'FIN', INK) + fly(t, 10.2, 12.4, [R, BACK], [L, BACK], 'ACK', MUTED) +
+    (t >= 12.4 ? bar(1040, 670, 440, clamp((t - 12.4) / 23), 'waiting period (2 × MSL)') : '') + caption(t, caps));
+} };
+
+const SPEED = .5814;
+const film = FILMS[location.hash.slice(1)] || FILMS.stream;
+const show = t => { document.body.innerHTML = film.draw(t % film.seconds); };
+let playing = true;
+window.__duration = film.seconds / SPEED;
+window.__seek = t => { playing = false; show(t * SPEED); };
+const play = ms => { if (playing) { show(ms / 1000 * SPEED); requestAnimationFrame(play); } };
+play(0);
+</script>

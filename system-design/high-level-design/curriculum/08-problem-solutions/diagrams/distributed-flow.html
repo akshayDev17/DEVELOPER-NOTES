@@ -1,0 +1,130 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>One write, one read, many nodes</title>
+<!-- Source of the df-* stills and GIFs. Open with #full, #split, #same, #number, #rule, #inside or #trip. -->
+<style>
+  body { margin: 0; background: #F8F4E9; }
+  svg { display: block; font-family: Inter, system-ui, sans-serif; fill: #1F2F4A; }
+</style>
+<body>
+<script>
+const INK = '#1F2F4A', MUTED = '#5A6475', PAPER = '#F8F4E9', CARD = '#FFFDF8', SAND = '#EEE7D6', LINE = '#8E95A3';
+const GREEN = '#17885C', MINT = '#D9F1E4', BLUE = '#D9E2F0', TEAL = '#2F5E8C';
+const HUES = ['#2F5E8C', '#8A5A9E', '#B5722A', '#4C7A3F', '#A8485C', GREEN];
+
+const text = (x, y, s, { size = 30, weight = 500, fill = INK, anchor = 'middle' } = {}) =>
+  `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}">${s}</text>`;
+const box = (x, y, w, h, { fill = CARD, stroke = INK, r = 14, sw = 2.5, dash = '' } = {}) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-dasharray="${dash}"/>`;
+const line = (x1, y1, x2, y2, { stroke = INK, sw = 3, dash = '' } = {}) =>
+  `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${sw}" stroke-dasharray="${dash}"/>`;
+const dot = (x, y, r, fill, stroke = 'none') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="3"/>`;
+const chip = (x, y, s, fill = GREEN, w = 90) =>
+  box(x - w / 2, y - 24, w, 48, { fill, stroke: PAPER, r: 10, sw: 2 }) + text(x, y + 9, s, { size: 25, weight: 750, fill: '#fff' });
+const caption = (head, sub) => text(800, 885, head, { size: 44, weight: 800, fill: GREEN }) + text(800, 936, sub, { size: 32 });
+// A moving picture loops with no controls, so every step says where it is: "2/4 · ...".
+const steps = (t, list) => {
+  const i = list.filter(([at]) => t >= at).length - 1, [, head, sub] = list[i];
+  return caption(`${i + 1}/${list.length} · ${head}`, sub);
+};
+const sheet = body => `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="968" viewBox="0 0 1600 968">
+  <defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#EDE6D5" stroke-width="1.5"/></pattern></defs>
+  <rect width="1600" height="968" fill="${PAPER}"/><rect width="1600" height="968" fill="url(#grid)"/>${body}</svg>`;
+
+const clamp = v => Math.min(1, Math.max(0, v));
+const ease = v => v < .5 ? 4 * v ** 3 : 1 - (2 - 2 * v) ** 3 / 2;
+const during = (t, from, to) => ease(clamp((t - from) / (to - from)));
+const mix = (a, b, p) => a + (b - a) * p;
+
+const node = (x, y, i, { w = 190, h = 110, label = `Node ${i + 1}`, stroke = HUES[i] } = {}) =>
+  box(x - w / 2, y, w, h, { stroke, sw: 4 }) + text(x, y + 42, label, { size: 30, weight: 800, fill: stroke });
+
+const FILMS = {};
+const X = i => 60 + 296 * (i + .5);
+const nodes = (y, h, lit = -1) => [0, 1, 2, 3, 4].map(i => node(X(i), y, i, { w: 250, h }) +
+  (i === lit ? box(X(i) - 137, y - 12, 274, h + 24, { fill: 'none', stroke: GREEN, sw: 7 }) : '')).join('');
+const app = () => box(560, 60, 480, 110) + text(800, 130, 'Booking app', { size: 40, weight: 800 });
+const BIG = '9204…7713';
+const pill = (x, y, s, fill = GREEN) => chip(x, y, s, fill, 250);
+
+FILMS.full = { seconds: 0, draw: () => sheet(
+  app() + line(800, 170, 800, 330, { stroke: GREEN, sw: 7 }) +
+  box(560, 330, 480, 440, { sw: 4 }) + text(800, 385, 'One database server', { size: 34, weight: 800 }) +
+  [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => chip(660 + (i % 3) * 140, 460 + Math.floor(i / 3) * 80, `b${i + 1}`, i < 6 ? TEAL : '#B0392E', 110)).join('') +
+  text(800, 730, 'disk nearly full', { size: 30, weight: 750, fill: '#B0392E' }) +
+  text(1270, 540, 'every read and write', { size: 30, fill: MUTED }) + text(1270, 585, 'lands here', { size: 30, fill: MUTED }) +
+  caption('One server is not enough', 'Bookings outgrow its disk, and requests outgrow what it can handle.')) };
+
+const PARTS = [31, 7, 42, 18, 55, 3, 26, 64, 9, 77];
+FILMS.split = { seconds: 9, draw: t => sheet(
+  nodes(440, 300) +
+  PARTS.map((k, n) => { const i = [0, 1, 2, 3, 4, 0, 1, 2, 3, 4][n], p = during(t, 2 + n * .35, 3 + n * .35);
+    return chip(mix(575 + (n % 5) * 112, X(i), p), mix(150 + Math.floor(n / 5) * 70, 540 + Math.floor(n / 5) * 70, p), `b${k}`, TEAL, 100); }).join('') +
+  steps(t, [
+    [0, 'All the bookings, one pile', 'Too big for one server.'],
+    [2, 'Give each node a share', 'This is sharding.'],
+    [7, 'No node has everything', 'So each request has to find the right one.'],
+  ])) };
+
+FILMS.same = { seconds: 11, draw: t => {
+  const w = during(t, 1, 2.6), r = during(t, 5.5, 7.1), back = during(t, 8.4, 10);
+  return sheet(app() + nodes(440, 300, t >= 2.6 ? 1 : -1) +
+    (t >= 2.6 ? chip(X(1), 560, 'booking 42', HUES[1], 200) : '') +
+    (t >= 1 && t < 2.6 ? chip(mix(800, X(1), w), mix(200, 560, w), 'write 42', INK, 180) : '') +
+    (t >= 5.5 && t < 7.1 ? chip(mix(800, X(1), r), mix(200, 520, r), 'read 42', INK, 180) : '') +
+    (t >= 8.4 ? chip(mix(X(1), 800, back), mix(560, 205, back), 'booking 42', HUES[1], 200) : '') +
+    steps(t, [
+      [0, 'A new booking has to be stored', 'Suppose it goes to Node 2.'],
+      [4, 'Later, someone asks for it', 'The read has to know it was Node 2.'],
+      [7.5, 'Same key, same node', 'Writes and reads must reach the same answer.'],
+    ]));
+} };
+
+FILMS.number = { seconds: 0, draw: () => sheet(
+  pill(330, 420, 'booking:42') + line(470, 420, 640, 420) + box(640, 340, 320, 160, { fill: SAND, sw: 4 }) +
+  text(800, 432, 'hash function', { size: 36, weight: 800 }) + line(960, 420, 1130, 420) + pill(1270, 420, BIG, INK) +
+  text(330, 500, 'the key', { fill: MUTED }) + text(1270, 500, 'a big number', { fill: MUTED }) +
+  caption('Turn the key into a number', 'The same key always gives the same number.')) };
+
+FILMS.rule = { seconds: 0, draw: () => sheet(
+  pill(800, 110, BIG, INK) + line(800, 134, 800, 220) + box(580, 220, 440, 150, { fill: SAND, sw: 4, dash: '14 10' }) +
+  text(800, 310, 'placement rule  ?', { size: 36, weight: 800 }) +
+  [0, 1, 2, 3, 4].map(i => line(800, 370, X(i), 560, { stroke: i === 2 ? GREEN : LINE, sw: i === 2 ? 7 : 3, dash: i === 2 ? '' : '10 10' })).join('') +
+  nodes(560, 200, 2) +
+  caption('A rule turns the number into a node', 'It has to give the same node every time.')) };
+
+FILMS.inside = { seconds: 0, draw: () => sheet(
+  pill(220, 430, 'booking:42') + line(360, 430, 520, 430, { stroke: GREEN, sw: 7 }) +
+  box(520, 120, 980, 640, { stroke: HUES[2], sw: 4 }) + text(1010, 180, 'Node 3', { size: 40, weight: 800, fill: HUES[2] }) +
+  text(760, 250, 'key', { fill: MUTED }) + text(1230, 250, 'value', { fill: MUTED }) +
+  [['booking:7', 'Asha, 2 nights'], ['booking:18', 'Ravi, 1 night'], ['booking:42', 'Meera, 3 nights'], ['booking:64', 'John, 5 nights']]
+    .map(([k, v], n) => box(580, 280 + n * 105, 860, 85, { fill: k === 'booking:42' ? MINT : CARD, stroke: k === 'booking:42' ? GREEN : LINE, sw: k === 'booking:42' ? 5 : 2 }) +
+      text(760, 335 + n * 105, k, { weight: 750 }) + text(1230, 335 + n * 105, v)).join('') +
+  caption('Inside the node, ask for the key itself', 'The big number chose the node. The key finds the row.')) };
+
+FILMS.trip = { seconds: 16, draw: t => {
+  const read = t >= 8, u = read ? t - 8 : t;
+  const toHash = during(u, .2, 1), toRule = during(u, 1.8, 2.6), toNode = during(u, 3.6, 5);
+  const pos = u < 1.8 ? [mix(800, 330, toHash), mix(205, 290, toHash)] : u < 3.6 ? [mix(330, 800, toRule), 290] : [mix(800, X(2), toNode), mix(290, 640, toNode)];
+  return sheet(app() + box(170, 240, 320, 100, { fill: SAND }) + text(330, 372, 'hash function', { weight: 750 }) +
+    box(640, 240, 320, 100, { fill: SAND }) + text(800, 372, 'placement rule', { weight: 750 }) +
+    nodes(520, 220, u >= 5 ? 2 : -1) + (t >= 5 ? chip(X(2), 700, 'booking 42', HUES[2], 200) : '') +
+    (!read && u >= 5 ? '' : chip(pos[0], pos[1], u < 1 ? 'booking:42' : u < 3.6 ? BIG : 'booking:42', read ? INK : GREEN, 220)) +
+    steps(t, [
+      [0, 'Write: hash the key', 'booking:42 becomes a big number.'],
+      [1.8, 'Write: pick the node', 'The rule turns the number into Node 3.'],
+      [3.6, 'Write: store it there', 'Node 3 files it under booking:42.'],
+      [8, 'Read: hash the same key', 'The same big number comes out.'],
+      [9.8, 'Read: the rule says Node 3 again', 'No directory was asked.'],
+      [11.6, 'Read: ask Node 3 for the key', 'Write and read took the same route.'],
+    ]));
+} };
+
+const film = FILMS[location.hash.slice(1)] || FILMS.trip;
+const show = t => { document.body.innerHTML = film.draw(t); };
+const SPEED = .5814;
+window.__duration = film.seconds / SPEED;
+window.__seek = t => show(t * SPEED);
+show(film.seconds);
+</script>
+</body>

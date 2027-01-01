@@ -1,6 +1,6 @@
 # WebSocket — the forget-proof refresher
 
-🔙 [Back to Refreshers](./README.md) · [Dense catalog](../problem-solutions/tool-catalog.md) · [Module](../networking-foundations/02-communication-paradigms/README.md)
+🔙 [Back to Refreshers](./README.md) · [Dense catalog](../curriculum/08-problem-solutions/tool-catalog.md) · [Module](../curriculum/00-networking-foundations/02-communication-paradigms/README.md)
 
 > **The hook**: **HTTP is letters; WebSocket is a phone call.** You dial once, then both sides talk whenever they want, over one open line.
 
@@ -49,4 +49,4 @@
 
 **Memory hook:** *"HTTP is letters; WebSocket is a phone call — dial once (`Upgrade` + `Sec-WebSocket-Key` → `101`), then talk in labeled frames (`0x1` text, `0x2` binary), and **you** handle hang-ups, storms, and strangers."*
 
-*For the full survey (handshake fields, frame anatomy, SSE vs WebSocket vs polling, the reconnect-storm math), see the [module](../networking-foundations/02-communication-paradigms/README.md#4-websockets).*
+*For the full survey (handshake fields, frame anatomy, SSE vs WebSocket vs polling, the reconnect-storm math), see the [module](../curriculum/00-networking-foundations/02-communication-paradigms/README.md#4-websockets).*

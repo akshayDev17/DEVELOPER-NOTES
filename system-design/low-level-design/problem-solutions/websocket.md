@@ -1,6 +1,6 @@
 # WebSocket — Thought Tree (with LLD-tool retrieval)
 
-🔙 [Back to LLD Problem Solutions](./README.md) · [Back to the tool catalog](../tool-catalog.md) · [Ref: Communication Paradigms (HLD)](../../high-level-design/networking-foundations/02-communication-paradigms/README.md)
+🔙 [Back to LLD Problem Solutions](./README.md) · [Back to the tool catalog](../tool-catalog.md) · [Ref: Communication Paradigms (HLD)](../../high-level-design/curriculum/00-networking-foundations/02-communication-paradigms/README.md)
 
 > **Problem (verbatim, thin)**: "Design a WebSocket server — connection handling, frame parsing, and fan-out."
 

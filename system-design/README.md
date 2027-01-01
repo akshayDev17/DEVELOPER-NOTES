@@ -34,13 +34,15 @@ system-design/
 │   └── problem-solutions/         <-- 30+ Machine Coding Implementations
 ├── high-level-design/             <-- High-Level Design (HLD) & Distributed Systems Track
 │   ├── README.md                  <-- HLD Master Curriculum & Case Study Taxonomy
-│   ├── networking-foundations/    <-- OSI Layers, L4/L7, HTTP/1.1-2-3, gRPC, Gateways
-│   ├── scalability-building-blocks/ <-- Load Balancing, CDNs, Distributed Caching
-│   ├── database-architectures-storage-partitioning/ <-- B-Trees/LSM, Sharding, SQL vs NoSQL
-│   ├── distributed-systems-theory/ <-- CAP/PACELC, Consensus (Raft/Paxos), 2PC/Saga
-│   ├── asynchronous-processing/   <-- Message Queues, Event Streaming, Delivery Guarantees
-│   ├── resiliency-reliability-observability/ <-- Circuit Breakers, Rate Limiters, Tracing
-│   └── problem-solutions/         <-- 30+ Real-World Distributed Architecture Case Studies
+│   └── curriculum/                <-- One folder per phase, numbered in reading order
+│       ├── 00-networking-foundations/    <-- OSI Layers, L4/L7, HTTP/1.1-2-3, gRPC, Gateways
+│       ├── 01-scalability-building-blocks/ <-- Load Balancing, CDNs, Distributed Caching
+│       ├── 02-database-architectures-storage-partitioning/ <-- Modeling, B-Trees/LSM, Sharding, Spatial
+│       ├── 03-distributed-systems-theory/ <-- CAP/PACELC, Consensus (Raft/Paxos), 2PC/Saga
+│       ├── 04-asynchronous-processing/   <-- Message Queues, Event Streaming, Delivery Guarantees
+│       ├── 05-resiliency-reliability-observability/ <-- Circuit Breakers, Rate Limiters, Tracing
+│       ├── 07-interview-method/          <-- Estimation and the 7-step procedure
+│       └── 08-problem-solutions/         <-- 30+ Real-World Distributed Architecture Case Studies
 └── deep-applications/             <-- First-Principles Systems Derivations (AMQP 0-9-1 & Kafka)
     ├── README.md                  <-- Index of Deep Application Courseworks
     ├── amqp-0-9-1/                <-- AMQP 0-9-1 Broker & Wire Protocol (M1–M9)

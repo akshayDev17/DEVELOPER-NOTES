@@ -1,0 +1,239 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>WebSocket, more than one server (workflow W3)</title>
+<!-- One film per card of the W3 workflow; the URL hash picks it. Drawing helpers copied from websocket-promises.html. -->
+<style>
+  body { margin: 0; background: #F8F4E9; }
+  svg { display: block; font-family: Inter, system-ui, sans-serif; fill: #1F2F4A; }
+</style>
+<body>
+<script>
+const INK = '#1F2F4A', MUTED = '#5A6475', PAPER = '#F8F4E9', CARD = '#FFFDF8', SAND = '#EEE7D6', LINE = '#8E95A3';
+const GREEN = '#17885C', MINT = '#D9F1E4', BLUE = '#D9E2F0';
+
+const text = (x, y, s, { size = 28, weight = 450, fill = INK, anchor = 'middle' } = {}) =>
+  `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}">${s}</text>`;
+const box = (x, y, w, h, { fill = CARD, stroke = INK, r = 14, sw = 2.5, dash = '' } = {}) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-dasharray="${dash}"/>`;
+const path = (d, { stroke = INK, sw = 3, dash = '', end = true, start = false } = {}) => {
+  const head = stroke === GREEN ? 'green' : 'ink';
+  return `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-dasharray="${dash}"
+    ${end ? `marker-end="url(#${head})"` : ''} ${start ? `marker-start="url(#${head})"` : ''}/>`;
+};
+const node = (x, y, w, h, lines, opts = {}) => {
+  const top = y + h / 2 - (lines.length - 1) * 19 + 10;
+  return box(x, y, w, h, opts) + lines.map((l, i) => text(x + w / 2, top + i * 38, l, { weight: 600, ...opts.type })).join('');
+};
+const marker = (id, color) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="15" markerHeight="15"
+  markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${color}"/></marker>`;
+const sheet = (h, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="${h}" viewBox="0 0 1600 ${h}">
+  <defs>${marker('ink', INK)}${marker('green', GREEN)}
+  <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#EDE6D5" stroke-width="1.5"/></pattern></defs>
+  <rect width="1600" height="${h}" fill="${PAPER}"/><rect width="1600" height="${h}" fill="url(#grid)"/>${body}</svg>`;
+
+const clamp = v => Math.min(1, Math.max(0, v));
+const ease = v => v < .5 ? 4 * v ** 3 : 1 - (2 - 2 * v) ** 3 / 2;
+const land = v => 1 - (1 - v) ** 4;
+const during = (t, from, to, curve = ease) => curve(clamp((t - from) / (to - from)));
+
+function along(points, p) {
+  const legs = points.slice(1).map(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]));
+  let left = p * legs.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < legs.length; i++) {
+    if (left <= legs[i] || i === legs.length - 1) {
+      const f = legs[i] ? left / legs[i] : 0, [x0, y0] = points[i], [x1, y1] = points[i + 1];
+      return [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f];
+    }
+    left -= legs[i];
+  }
+}
+
+const parcel = ([x, y], s, { fill = INK, w = 210, size = 36 } = {}) =>
+  box(x - w / 2, y - 38, w, 76, { fill, stroke: PAPER, sw: 4, r: 12 }) + text(x, y + 13, s, { size, weight: 700, fill: '#FFFDF8' });
+// A thing in flight exists only between its two times.
+const flyAt = t => (from, to, points, draw) => t >= from && t < to ? draw(along(points, during(t, from, to))) : '';
+const ringAt = t => (at, x, y, w, h) => {
+  const p = clamp((t - at) / .55), g = 26 * land(p);
+  return p > 0 && p < 1 ? `<rect x="${x - g}" y="${y - g}" width="${w + 2 * g}" height="${h + 2 * g}" rx="${14 + g}" fill="none" stroke="${GREEN}" stroke-width="${6 * (1 - p)}"/>` : '';
+};
+
+// The numbered caption shows where the loop starts and ends.
+const caption = (t, captions) => {
+  const step = captions.filter(([at]) => t >= at).at(-1);
+  const rise = step[0] ? 14 * (1 - during(t, step[0], step[0] + .3, land)) : 0;
+  return `<g transform="translate(0 ${rise})">` + text(800, 878, `${captions.indexOf(step) + 1}/${captions.length} · ${step[1]}`, { size: 46, weight: 750, fill: GREEN }) + text(800, 932, step[2], { size: 34, weight: 550 }) + '</g>';
+};
+
+
+const step = (t, caps) => caption(t, caps);
+const SPEED = .5814;
+const RED = '#C0392B';
+const chip = (p, s, fill = INK, w = 180) => parcel(p, s, { fill, w, size: 28 });
+// a chip that travels along points while from ≤ t < to
+const move = (t, from, to, points, s, fill, w) => t >= from && t < to ? chip(along(points, during(t, from, to)), s, fill, w) : '';
+const cross = ([x, y]) => `<path d="M${x-22} ${y-22}l44 44m0-44l-44 44" stroke="${RED}" stroke-width="10" stroke-linecap="round"/>`;
+const link = (pts, on = false, off = false) => path('M' + pts.map(p => p.join(' ')).join('L'), { end: false, stroke: on ? GREEN : LINE, sw: on ? 6 : 4, dash: on ? '' : '5 14' }) + (off ? cross(along(pts, .5)) : '');
+const panel = (x, y, w, h, name, lines = [], o = {}) => box(x, y, w, h, { sw: 5, r: 28, ...o }) + text(x + w / 2, y + 48, name, { size: 32, weight: 800 }) +
+  lines.map((l, i) => text(x + w / 2, y + 96 + i * 40, l, { size: 27, weight: 600, fill: MUTED })).join('');
+const frame = (x, y, w, h, label, dead) => box(x, y, w, h, { fill: dead ? '#E4DED0' : 'none', stroke: MUTED, r: 22, sw: 3, dash: '14 10' }) + text(x + 16, y + 36, label, { size: 28, weight: 800, fill: dead ? RED : MUTED, anchor: 'start' });
+const rows = (x, y, list) => list.map((n, i) => box(x - 80, y + i * 50, 160, 42, { r: 8, fill: MINT, stroke: GREEN, sw: 2 }) + text(x, y + 30 + i * 50, n, { size: 27, weight: 750 })).join('');
+const cylinder = (x, list, label = 'database') => `<path d="M${x-100} 540V770A100 26 0 0 0 ${x+100} 770V540" fill="${CARD}" stroke="${INK}" stroke-width="5"/>` +
+  `<ellipse cx="${x}" cy="540" rx="100" ry="26" fill="${SAND}" stroke="${INK}" stroke-width="5"/>` + rows(x, 580, list) + text(x, 828, label, { size: 30, weight: 700 });
+const redis = (x, lines, o) => panel(x, 70, 200, 190, 'Redis', lines, o);
+
+// the fixed places: one region, two AZs, Redis and the database outside both
+const ADAM = [[290, 330], [395, 330]], EMILY = [[1205, 330], [1310, 330]];
+const N1R = [[560, 200], [560, 130], [700, 130]], N2R = [[1040, 200], [1040, 130], [900, 130]];
+const N1D = [[560, 460], [560, 650], [700, 650]], N2D = [[1040, 460], [1040, 650], [900, 650]];
+const OVER = [[160, 200], [160, 45], [1075, 45], [1075, 200]];
+const rev = p => [...p].reverse();
+const region = dead => frame(345, 60, 910, 735, '', false) + text(1235, 780, 'one region', { size: 28, weight: 800, fill: MUTED, anchor: 'end' }) +
+  frame(368, 80, 312, 500, 'AZ-a', dead) + frame(920, 80, 312, 500, 'AZ-b');
+const adam = lines => panel(30, 200, 260, 260, 'Adam’s app', lines);
+const emily = lines => panel(1310, 200, 260, 260, 'Emily’s app', lines);
+const n1 = (lines, o) => panel(395, 200, 260, 260, 'node 1', lines, o);
+const n2 = lines => panel(945, 200, 260, 260, 'node 2', lines);
+
+const FILMS = {
+  wrong: [20, t => region() + link(ADAM, true) + link(EMILY, true) + adam(['on node 1']) + emily(['on node 2']) +
+    n1(t >= 9 ? ['has Adam', 'no Emily here'] : ['has Adam’s', 'socket']) + n2(['has Emily’s', 'socket']) + cylinder(800, []) +
+    (t >= 9 ? cross([800, 330]) + path('M660 330H760', { stroke: RED, sw: 6 }) : '') + move(t, 4, 7, ADAM, 'msg 7', INK) + (t >= 7 && t < 14 ? chip([525, 420], 'msg 7') : t >= 14 ? chip([525, 420], 'msg 7 ?', RED) : '') +
+    step(t, [[0, 'two servers now', 'each holds only its own connections'], [4, 'Adam writes to Emily', 'the message reaches node 1'],
+      [9, 'Emily is not on node 1', 'it cannot write to a socket it does not have'], [14, 'how does it cross?', 'node 1 needs a way to reach node 2']])],
+
+  same: [30, t => { const lb = () => panel(672, 70, 256, 190, 'load balancer');
+    const viaLB = [[160, 200], [160, 45], [800, 45], [800, 70]], toN1 = [[672, 130], [560, 130], [560, 200]];
+    return region() + (t >= 18 ? link(ADAM, true) : link(viaLB, t >= 3) + link(toN1, t >= 3)) + link(EMILY, true) +
+      adam(t >= 18 && t < 24 ? ['picks from a', 'list: node 1'] : t >= 11 ? ['one socket'] : ['polling']) + emily(['on node 2']) + n1(['has Adam']) + n2(['has Emily']) +
+      (t < 18 ? lb() : '') + cylinder(800, []) +
+      [3, 5.5, 8].map(a => move(t, a, a + 1.5, viaLB, 'request', INK, 150) + move(t, a + 1.5, a + 2.5, toN1, 'request', INK, 150)).join('') +
+      (t >= 24 ? chip([525, 420], 'msg 7 ?', RED) + path('M660 330H760', { stroke: RED, sw: 6 }) + cross([800, 330]) : '') +
+      step(t, [[0, 'can routing fix this?', 'the load balancer chooses a node'], [3, 'sticky sessions', 'every request of one session goes to the same node'],
+        [11, 'or drop long-polling', 'one WebSocket is one TCP connection to one node'], [18, 'or let the client pick', 'it chooses its node from a list it holds'],
+        [24, 'none of these moves msg 7', 'Emily is still on the other node']]); }],
+
+  worth: [22, t => { const row = (y, title, two) => panel(120, y, 300, 190, 'app', []) + panel(1180, y, 300, 190, 'server', []) + text(800, y + 40, title, { size: 36, weight: 800 }) +
+      path(`M1180 ${y + 90}H420`, { stroke: GREEN, sw: 6 }) + (two ? path(`M420 ${y + 175}H1180`, { stroke: GREEN, sw: 6 }) : '');
+    const flow = (from, to, every, pts, s, fill) => { const at = (t - from) % every; return t >= from && t < to && at < 1.6 ? chip(along(pts, during(at, 0, 1.6)), s, fill) : ''; };
+    return row(60, 'only the server talks: SSE', false) + flow(1, 22, 2.4, [[1100, 150], [500, 150]], 'score', GREEN) +
+      (t >= 7 ? row(330, 'both talk, right now: WebSocket', true) + flow(7, 22, 2.4, [[1100, 420], [500, 420]], 'msg', GREEN) + flow(8.2, 22, 2.4, [[500, 505], [1100, 505]], 'msg', INK) : '') +
+      (t >= 14 ? ['a held connection per client', 'frames, ping, close, Origin checks', 'cross-node delivery you build'].map((l, i) => text(800, 620 + i * 60, l, { size: 34, weight: 650 })).join('') : '') +
+      step(t, [[0, 'does only the server talk?', 'then SSE, over plain HTTP, is simpler'], [7, 'do both sides send, immediately?', 'that is what a WebSocket is for'], [14, 'and this is its price', 'pay it only when you need both directions']]); }],
+
+  relay: [32, t => { const sub = t >= 5, ab = t >= 9 && t < 20, ba = t >= 20;
+    const lines = sub ? [['user:adam → node 1', 168], ['user:emily → node 2', 206]] : [];
+    return region() + link(ADAM, true) + link(EMILY, true) + link(N1R, sub) + link(N2R, sub) +
+      adam(t >= 29 ? ['got msg 12'] : ['on node 1']) + emily(t >= 18 ? ['got msg 7'] : ['on node 2']) +
+      n1(sub ? ['listening for', 'user:adam'] : ['has Adam']) + n2(sub ? ['listening for', 'user:emily'] : ['has Emily']) +
+      panel(672, 70, 256, 190, 'Redis') + lines.map(([l, y]) => text(800, y, l, { size: 23, weight: 700, fill: MUTED })).join('') + cylinder(800, []) +
+      move(t, 2, 5, N1R, 'SUBSCRIBE', GREEN, 210) + move(t, 2, 5, N2R, 'SUBSCRIBE', GREEN, 210) +
+      move(t, 9, 11, ADAM, 'msg 7', INK) + move(t, 11, 13.5, N1R, 'PUBLISH', INK) + move(t, 13.5, 16, rev(N2R), 'msg 7', GREEN) + move(t, 16, 18, EMILY, 'msg 7', GREEN) +
+      move(t, 20, 22, rev(EMILY), 'msg 12', INK) + move(t, 22, 24.5, N2R, 'PUBLISH', INK) + move(t, 24.5, 27, rev(N1R), 'msg 12', GREEN) + move(t, 27, 29, rev(ADAM), 'msg 12', GREEN) +
+      step(t, [[0, 'put a go-between in the middle', 'Redis Pub/Sub, reached by every node'], [2, 'each node subscribes for its own user', 'node 1: user:adam · node 2: user:emily'],
+        [9, 'Adam to Emily', 'node 1 publishes to user:emily, Redis pushes to node 2'], [20, 'Emily to Adam', 'node 2 publishes to user:adam, Redis pushes to node 1']]); }],
+
+  drop: [34, t => { const saved = t >= 14, back = t >= 23, got = t >= 31;
+    return region() + link(ADAM, true) + link(EMILY, back, !back) + link(N1R, t >= 17 && t < 20) + link(N2R, back) + link(N1D, saved && t < 17) + link(N2D, t >= 24.6 && t < 29) +
+      adam(['on node 1']) + emily(got ? ['has 7, 8'] : back ? ['last: 7'] : ['offline', 'last: 7']) + n1(['saves first,', 'then publishes']) + n2(back ? ['listening for', 'user:emily'] : ['no Emily']) +
+      redis(700, back ? ['user:emily', '→ node 2'] : ['nobody', 'listening'], {}) + cylinder(800, ['msg 7', ...(saved ? ['msg 8'] : [])]) +
+      move(t, 2, 4, ADAM, 'msg 8', INK) + move(t, 4.5, 7.5, N1R, 'PUBLISH', INK) + (t >= 7.5 && t < 11 ? chip([800, 320], 'dropped', RED) : '') +
+      move(t, 12, 14, N1D, 'save 8', INK) + move(t, 17, 20, N1R, 'PUBLISH', INK) + (t >= 20 && t < 22.5 ? chip([800, 320], 'dropped', RED) : '') +
+      move(t, 23.2, 24.6, rev(EMILY), 'after 7?', INK) + move(t, 24.6, 26.4, N2D, 'after 7?', INK) + move(t, 26.5, 29, [[900, 650], [1040, 650], [1040, 460]], 'msg 8', GREEN) + move(t, 29, 31, EMILY, 'msg 8', GREEN) +
+      step(t, [[0, 'Emily is offline for a moment', 'nobody is subscribed to her channel'], [7.5, 'Redis keeps nothing', 'a publish with no listener is gone'],
+        [12, 'so save it first', 'then publish: losing that copy is harmless'], [23, 'Emily returns: “after 7?”', 'the database supplies msg 8']]); }],
+
+  slow: [52, t => {
+    // messages in node 1's queue: [number, in at, out when the writer takes it]
+    const Q = [[1, 3.4, 3.9], [2, 7.2, 19], [3, 8.7, 21], [4, 10.2, 23], [5, 29, 30], [6, 29, 31], [7, 29, 32], [8, 37.8, 38.2]];
+    const queue = Q.filter(([, a, b]) => t >= a && t < b).map(q => q[0]);
+    const last = t >= 37.8 ? 8 : t >= 29 ? 7 : t >= 10.2 ? 4 : t >= 8.7 ? 3 : t >= 7.2 ? 2 : t >= 3.4 ? 1 : 0;
+    const behind = (t >= 13.2 && t < 25.5) || (t >= 29 && t < 35.6);
+    const saved = t >= 15.6 ? (t >= 36.5 ? 8 : 7) : t >= 13.8 ? 6 : t >= 12 ? 5 : t >= 9 ? 4 : t >= 7.5 ? 3 : t >= 6 ? 2 : t >= 1.2 ? 1 : 0;
+    const got = t >= 39.5 ? 8 : t >= 33 ? 7 : t >= 32 ? 6 : t >= 31 ? 5 : t >= 25 ? 4 : t >= 23 ? 3 : t >= 21 ? 2 : t >= 4.8 ? 1 : 0;
+    const slots = [0, 1, 2].map(i => box(418 + i * 74, 372, 66, 52, { r: 8, fill: queue[i] ? MINT : PAPER, stroke: queue[i] ? GREEN : LINE, sw: 3 }) + (queue[i] ? text(451 + i * 74, 408, queue[i], { size: 30, weight: 800 }) : '')).join('');
+    const live = (n, at) => move(t, at, at + 1.2, rev(N1R), `msg ${n}`, GREEN, 120);
+    const send = (n, from, to) => move(t, from, to, rev(ADAM), `msg ${n}`, GREEN, 120);
+    const every = (from, to, gap, dur, pts, s, fill, w) => { const at = (t - from) % gap; return t >= from && t < to && at < dur ? chip(along(pts, during(at, 0, dur)), s, fill, w) : ''; };
+    const FROMDB = [[700, 650], [560, 650], [560, 460]];
+    return region() + link(ADAM, true) + link(EMILY, true) + link(N1R, true) + link(N2R, true) + link(N2D, t < 36) + link(N1D, (t >= 26 && t < 29) || (t >= 33.2 && t < 35.6) || (t >= 41 && t < 46)) +
+      adam([got ? `has ${got === 1 ? 'msg 1' : '1 – ' + got}` : 'reading', t >= 6 && t < 36 ? 'weak network' : '']) + emily([t >= 48 ? 'limited to' : 'posting', t >= 48 ? 'a fair rate' : '']) +
+      panel(395, 200, 260, 260, 'node 1', t < 40 ? [`last: ${last}`, `behind: ${behind ? 'yes' : 'no'}`] : ['has Adam', '']) + (t < 40 ? slots : '') +
+      n2(['saves, then', 'publishes']) + redis(700, ['user:adam', '→ node 1']) + cylinder(800, saved ? [saved === 1 ? 'msg 1' : `1 – ${saved}`] : []) +
+      move(t, .3, 1.2, rev(EMILY), 'msg 1', GREEN, 120) + move(t, 1.2, 2, N2D, 'save', INK, 120) + move(t, 2, 2.6, N2R, 'msg 1', INK, 120) + live(1, 2.6) + send(1, 3.9, 4.8) +
+      live(2, 6) + live(3, 7.5) + live(4, 9) + live(5, 12) + live(6, 13.8) + live(7, 15.6) +
+      (t >= 13.2 && t < 19 ? chip([525, 495], `${t >= 16.8 ? '5, 6, 7' : t >= 15 ? '5, 6' : '5'} left out`, RED, 240) : '') +
+      send(2, 19, 21) + send(3, 21, 23) + send(4, 23, 25) +
+      move(t, 26, 27.5, rev(FROMDB), 'after 4?', INK) + move(t, 27.5, 29, FROMDB, '5, 6, 7', GREEN) + send(5, 30, 31) + send(6, 31, 32) + send(7, 32, 33) +
+      move(t, 33.2, 34.4, rev(FROMDB), 'after 7?', INK) + move(t, 34.4, 35.6, FROMDB, 'nothing', INK) + live(8, 36.5) + send(8, 38.2, 39.5) +
+      every(40.3, 46, 3, 1, ADAM, 'next 100?', INK, 190) + every(41.3, 46, 3, .8, [[560, 460], [560, 650], [700, 650]], 'read', INK, 120) + every(42.1, 46, 3, .9, rev(ADAM), '100 msgs', GREEN, 170) +
+      every(48, 52, 2, 1, rev(EMILY), 'msg', GREEN, 120) + (t >= 49 ? cross([1258, 330]) : '') +
+      step(t, [[0, 'Adam keeps up', 'node 1 queues each message, sends it, remembers its number'], [6, 'his connection slows', 'the queue fills: 3 is its limit here'],
+        [12, 'full: leave new ones out', 'behind = yes; the database still has them'], [19, 'the writer keeps sending', 'until the queue is empty'],
+        [25.5, 'empty and behind: read the database', 'behind = no first, then ask for what follows its own “last”'], [30, 'send those, then look again', 'nothing left: behind = no'],
+        [36, 'live pushing again', 'Adam never had to ask'], [40, 'huge backlog or slow app?', 'then Adam asks page by page, on the same socket'],
+        [47, 'senders have their own limit', 'a rate limit per person or group']]); }],
+
+  deaf: [62, t => {
+    const caps = [[0, 'node 1 loses its Redis link', 'its sockets to the apps are still fine'], [5, 'Adam cannot tell', 'ping and pong still work, msg 8 never comes'],
+      [12, 'node 1 pings Redis', 'no PONG before the timeout: the link is dead'], [19, 'first, it tries to reconnect', 'for a few seconds, leaving Adam’s socket open'],
+      [22, 'if Redis answers: subscribe again', 'only then read the database'], [25, 'catch Adam up on the same socket', 'node 1 already has his last number: 7'],
+      [35, 'if it stays down: close the sockets', 'so the apps go to a healthy node'], [40, 'the app reconnects to node 2, in AZ-b', 'node 2 answers from the database'],
+      [50, 'or to node 3, also in AZ-a', 'the load balancer picks; the steps are the same']];
+    if (t >= 50) {
+      const TO3 = [[160, 460], [160, 505], [395, 505]], R3 = [[655, 410], [690, 410], [690, 235], [700, 235]], D3 = [[525, 540], [525, 650], [700, 650]];
+      const small = (y, name, lines, o) => panel(395, y, 260, 160, name, lines, o);
+      return region() + link(TO3, t >= 52.5) + link(EMILY, true) + link(N2R, true) + link(R3, t >= 54.5) + link(D3, t >= 55 && t < 58) +
+        adam(t >= 60.5 ? ['has 7, 8'] : ['reconnecting', 'last: 7']) + emily(['posting']) +
+        small(130, 'node 1', ['cut off'], { fill: '#E4DED0', stroke: RED }) + small(380, 'node 3', t >= 54.5 ? ['listening for', 'user:adam'] : ['healthy'], { stroke: GREEN }) +
+        n2(['saves, then', 'publishes']) + redis(700, ['user:adam', t >= 54.5 ? '→ node 3' : '→ nobody']) + cylinder(800, ['msg 7', 'msg 8']) +
+        move(t, 50.5, 52.5, TO3, 'after 7?', INK, 150) + move(t, 52.5, 54.5, R3, 'SUBSCRIBE', GREEN, 210) +
+        move(t, 55, 56.5, D3, 'after 7?', INK) + move(t, 56.5, 58, rev(D3), 'msg 8', GREEN) + move(t, 58.5, 60.5, rev(TO3), 'msg 8', GREEN) +
+        step(t, caps);
+    }
+    const back = t >= 22 && t < 35, cut = t >= 3 && !back, closed = t >= 36, over = t >= 40, moved = t >= 44.5;
+    const TOCUT = [[560, 200], [560, 130], [592, 130]], FROMDB = [[700, 650], [560, 650], [560, 460]];
+    return region() + link(ADAM, !closed, closed) + link(EMILY, true) + link(N1R, !cut, cut) + link(N2R, true) + (over ? link(OVER, true) : '') + link(N1D, t >= 25 && t < 30) + link(N2D, t >= 45 && t < 47) +
+      adam(t >= 48.5 ? ['has 7, 8'] : closed ? ['reconnecting', 'last: 7'] : back && t >= 32.5 ? ['has 7, 8', 'same socket'] : ['looks fine', 'last: 7']) + emily(['posting']) +
+      n1(t >= 35 ? ['gave up:', 'closes sockets'] : back ? ['connected', t >= 24 ? 'last: 7' : 'again'] : t >= 19 ? ['retries', 'Redis…'] : t >= 16 ? ['no PONG:', 'link is dead'] : t >= 12 ? ['pings Redis,', 'waits…'] : ['has Adam']) + n2(moved ? ['listening for', 'user:adam'] : ['saves, then', 'publishes']) +
+      redis(700, moved ? ['user:adam', '→ node 2'] : cut ? ['user:adam', '→ nobody'] : ['user:adam', '→ node 1']) + cylinder(800, ['msg 7', ...(t >= 8 ? ['msg 8'] : [])]) +
+      move(t, 5, 7, rev(ADAM), 'ping', INK, 120) + move(t, 7, 9, ADAM, 'pong', GREEN, 120) + move(t, 6, 8, [[1040, 460], [1040, 650], [900, 650]], 'save 8', INK) + move(t, 8, 10.5, N2R, 'PUBLISH', INK) + (t >= 10.5 && t < 12 ? chip([800, 320], 'unheard', RED) : '') +
+      move(t, 12.3, 14, TOCUT, 'PING', INK, 130) + move(t, 14.3, 16, TOCUT, 'PING', INK, 130) + (t >= 16 && t < 19 ? chip([525, 420], 'timed out', RED, 180) : '') +
+      move(t, 19.5, 21.5, TOCUT, 'connect', INK, 150) + move(t, 22.5, 24.5, N1R, 'SUBSCRIBE', GREEN, 210) +
+      move(t, 25, 27, rev(FROMDB), 'after 7?', INK) + move(t, 27.5, 30, FROMDB, 'msg 8', GREEN) + move(t, 30, 32.5, rev(ADAM), 'msg 8', GREEN) +
+      move(t, 36, 38, rev(ADAM), 'Close', INK, 140) + move(t, 40, 43, OVER, 'after 7?', INK) + move(t, 43, 44.5, N2R, 'SUBSCRIBE', GREEN, 210) + move(t, 45, 46.5, [[900, 650], [1040, 650], [1040, 460]], 'msg 8', GREEN) + move(t, 46.5, 48.5, rev(OVER), 'msg 8', GREEN) +
+      step(t, caps); }],
+
+  dead: [42, t => { const dead = t >= 4, over = t >= 12, node3 = t >= 25, azOut = t >= 33;
+    const small = (y, name, lines, o) => panel(395, y, 260, 160, name, lines, o);
+    return region(azOut) + link(ADAM.map(([x]) => [x, 215]), !dead, dead && !over) + link(EMILY, true) + link(N2R, true) + (over ? link(OVER, true) : '') + link(N2D, t >= 18 && t < 21) +
+      adam(t >= 23 ? ['caught up'] : dead ? ['reconnecting', 'last: 7'] : ['on node 1']) + emily(['on node 2']) +
+      (dead ? small(130, 'node 1', ['dead'], { fill: '#E4DED0', stroke: RED }) : small(130, 'node 1', ['has Adam'])) +
+      (node3 ? small(380, 'node 3', azOut ? ['gone too'] : ['new, takes', 'new sockets'], azOut ? { fill: '#E4DED0', stroke: RED } : { stroke: GREEN }) : '') +
+      n2(over && t >= 15 ? ['listening for', 'user:adam'] : ['has Emily']) + redis(700, ['user:adam', t >= 15 ? '→ node 2' : dead ? '→ nobody' : '→ node 1']) + cylinder(800, ['msg 7', 'msg 8']) +
+      move(t, 7, 12, [[160, 200], [160, 45], [700, 45]], 'wait, retry', INK, 210) + move(t, 12, 14.5, OVER, 'after 7?', INK) + move(t, 15, 17, N2R, 'SUBSCRIBE', GREEN, 210) +
+      move(t, 18, 20.5, [[900, 650], [1040, 650], [1040, 460]], 'msg 8', GREEN) + move(t, 20.5, 23, rev(OVER), 'msg 8', GREEN) +
+      (azOut ? text(525, 600, 'whole AZ down', { size: 30, weight: 800, fill: RED }) : '') +
+      step(t, [[0, 'node 1 dies', 'every connection on it drops'], [7, 'the app waits, then retries', 'the load balancer picks a healthy node'],
+        [15, 'node 2 subscribes, then reads', 'so nothing slips in between'], [25, 'autoscaling adds node 3', 'for later connections; Adam stays put'],
+        [33, 'even if all of AZ-a fails', 'AZ-b carries on, if Redis and the database do']]); }],
+
+  region: [32, t => {
+    const R1 = [[470, 200], [470, 130], [560, 130]], ACROSS = [[550, 410], [1050, 410]], R2D = [[1130, 460], [1130, 650], [1020, 650]], R2R = [[1130, 200], [1130, 130], [1040, 130]];
+    return frame(320, 60, 470, 735, '') + frame(810, 60, 470, 735, '') + text(345, 775, 'region 1', { size: 30, weight: 800, fill: MUTED, anchor: 'start' }) + text(1255, 775, 'region 2', { size: 30, weight: 800, fill: MUTED, anchor: 'end' }) + link([[290, 330], [350, 330]], true) + link([[1250, 330], [1310, 330]], true) +
+      link(R1, t >= 4 && t < 8) + link(R2R, true) + link(ACROSS, t >= 13 && t < 17) + link(R2D, t >= 17 && t < 20) +
+      adam(['in region 1']) + emily(t >= 27 ? ['got msg 9'] : ['in region 2']) + panel(350, 200, 200, 260, 'node 1', ['has Adam']) + panel(1050, 200, 200, 260, 'node 2', ['has Emily']) +
+      redis(560, ['nobody for', 'user:emily']) + redis(840, ['user:emily', '→ node 2']) + cylinder(920, t >= 20 ? ['msg 9'] : [], 'Emily’s messages') +
+      move(t, 2, 4, [[290, 330], [350, 330]], 'msg 9', INK) + move(t, 4.5, 7, R1, 'PUBLISH', INK) + (t >= 7 && t < 12 ? chip([560, 330], 'unheard', RED) : '') +
+      move(t, 13, 17, ACROSS, 'msg 9', INK) + move(t, 17.5, 20, R2D, 'save 9', INK) + move(t, 21, 23, R2R, 'PUBLISH', INK) + move(t, 23, 25, R2R.slice().reverse(), 'msg 9', GREEN) + move(t, 25, 27, [[1250, 330], [1310, 330]], 'msg 9', GREEN) +
+      step(t, [[0, 'Adam and Emily: different regions', 'each region has its own nodes and Redis'], [7, 'the publish stays at home', 'region 2 never hears it'],
+        [13, 'send it to Emily’s home region', 'her messages are saved and numbered there'], [21, 'then publish there', 'save first, then publish, as before']]); }],
+};
+
+const [SECONDS, draw] = FILMS[location.hash.slice(1) || 'wrong'];
+const show = t => { document.body.innerHTML = sheet(968, draw(t * SPEED % SECONDS)); };
+let playing = true;
+window.__duration = SECONDS / SPEED;
+window.__seek = t => { playing = false; show(t); };
+const play = ms => { if (playing) { show(ms / 1000); requestAnimationFrame(play); } };
+play(0);
+</script>

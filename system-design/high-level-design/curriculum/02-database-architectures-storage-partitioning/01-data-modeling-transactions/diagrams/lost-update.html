@@ -1,0 +1,86 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;width:1600px;height:900px;overflow:hidden;background:#0d1024;font-family:"Avenir Next",Inter,system-ui,sans-serif;color:#fff3dc}
+div{box-sizing:border-box;position:absolute}
+#sky{inset:0;background:radial-gradient(900px 600px at 50% 34%,#2b2350 0%,#141633 55%,#0a0c1c 100%)}
+#floor{left:0;top:660px;width:1600px;height:240px;background:linear-gradient(#171326,#0a0912)}
+#sign{left:520px;top:26px;width:560px;height:74px;border:3px solid #ffc75a;border-radius:14px;background:#24142a;text-align:center;line-height:68px;font-size:30px;font-weight:700;box-shadow:0 0 34px #ffb33c55}
+.bulb{width:10px;height:10px;border-radius:50%;background:#ffe29a;box-shadow:0 0 10px #ffc75a}
+.booth{top:170px;width:400px;height:520px;background:linear-gradient(#2a1f38,#1b1528);border-radius:16px;border:2px solid #ffffff14;box-shadow:0 30px 60px #0008}
+.awn{left:-18px;top:-26px;width:436px;height:74px;border-radius:14px 14px 30px 30px}
+.name{left:0;top:66px;width:100%;text-align:center;font-size:40px;font-weight:700}
+.role{left:0;top:118px;width:100%;text-align:center;font-size:21px;color:#c9bfd8}
+.win{left:40px;top:170px;width:320px;height:300px;border-radius:150px 150px 12px 12px;background:radial-gradient(circle at 50% 30%,#ffdf9a,#e59b45 70%,#a8602f)}
+.slip{left:40px;top:92px;width:240px;height:150px;background:#fff6e2;color:#241a2e;border-radius:8px;text-align:center;padding-top:14px;font-size:22px;box-shadow:0 10px 24px #0006;transform:rotate(-2deg)}
+.slip b{display:block;font-size:68px;line-height:80px}
+.counter{left:-10px;top:466px;width:420px;height:26px;background:#5a3b2c;border-radius:6px}
+#board{left:560px;top:170px;width:480px;height:400px;background:#08090f;border:3px solid #6b6488;border-radius:18px;text-align:center;box-shadow:0 30px 70px #000a}
+#board .h{left:0;top:20px;width:100%;font-size:24px;color:#c9bfd8}
+#flap{left:140px;top:66px;width:200px;height:220px;border-radius:14px;background:linear-gradient(#262838 0 49.3%,#000 49.3% 50.7%,#1d1f2c 50.7%);font-size:160px;line-height:216px;font-weight:700;color:#ffd375}
+#pend{left:0;top:304px;width:100%;font-size:23px;line-height:34px}
+#sold{left:560px;top:648px;width:480px;height:74px;text-align:center;font-size:24px}
+.stub{top:32px;width:150px;height:40px;border-radius:8px;background:#fff6e2;color:#241a2e;line-height:40px;font-size:21px;font-weight:700;border-left:8px dashed #e59b45}
+#msg{height:60px;border-radius:30px;line-height:60px;padding:0 26px;font:700 25px/60px Menlo,monospace;color:#1b1024;white-space:nowrap;box-shadow:0 0 30px #0009}
+#sub{left:60px;top:738px;width:1480px;height:148px;border-radius:18px;background:#000c;border:1px solid #ffffff22;text-align:center}
+#num{left:0;top:16px;width:100%;font-size:24px;font-weight:700;color:#ffc75a}
+#cap{left:20px;top:56px;width:1440px;font-size:36px;line-height:46px;font-weight:600}
+#dots{left:0;top:122px;width:100%;height:10px}
+#dots i{position:absolute;top:0;width:54px;height:6px;border-radius:3px;background:#ffffff2a}
+</style></head><body>
+<div id="sky"></div><div id="floor"></div><div id="sign">A lost update, at Read committed</div>
+<div id="bulbs"></div>
+<div class="booth" style="left:70px"><div class="awn" style="background:repeating-linear-gradient(90deg,#ff7a66 0 44px,#fff0dc 44px 88px)"></div><div class="name" style="color:#ff9381">Asha</div><div class="role">transaction A</div><div class="win" id="wa"><div class="slip" id="sa"></div></div><div class="counter"></div></div>
+<div class="booth" style="left:1130px"><div class="awn" style="background:repeating-linear-gradient(90deg,#46cdbd 0 44px,#fff0dc 44px 88px)"></div><div class="name" style="color:#62dccd">Bruno</div><div class="role">transaction B</div><div class="win" id="wb"><div class="slip" id="sb"></div></div><div class="counter"></div></div>
+<div id="board"><div class="h">database · committed tickets_left</div><div id="flap">10</div><div id="pend"></div></div>
+<div id="sold"></div><div id="msg"></div>
+<div id="sub"><div id="num"></div><div id="cap"></div><div id="dots"></div></div>
+<script>
+const $=id=>document.getElementById(id), STEP=2.8, N=8, A='#ff9381', B='#62dccd';
+for(let i=0;i<15;i++){const d=document.createElement('div');d.className='bulb';d.style.left=(534+i*37.3)+'px';d.style.top='104px';$('bulbs').appendChild(d)}
+const caps=[
+ 'Ten tickets are left. Asha and Bruno press Buy at the same moment.',
+ 'Asha’s transaction reads tickets_left and gets 10.',
+ 'Bruno’s transaction reads it too, and also gets 10.',
+ 'Asha writes 10 − 1 = 9. Not committed yet, so the board still says 10.',
+ 'Asha commits. The board now says 9, and one ticket is sold.',
+ 'Bruno writes 9, worked out from the 10 read before Asha committed.',
+ 'Bruno commits. 9 replaces 9. No error is raised.',
+ 'Two tickets sold, but the counter fell by only 1. Asha’s update is lost.'];
+// per frame: [who, direction, text]
+const msgs=[null,['a',1,'SELECT  →  10'],['b',1,'SELECT  →  10'],['a',0,'UPDATE = 9'],['a',0,'COMMIT'],['b',0,'UPDATE = 9'],['b',0,'COMMIT'],null];
+const ease=x=>x<0?0:x>1?1:1-Math.pow(1-x,3);
+window.__duration=STEP*(N-1)+4.2;
+window.__seek=t=>{
+ const k=Math.min(N-1,Math.floor(t/STEP)), u=t-k*STEP, landed=u>1.0;
+ const at=i=>k>i||(k===i&&landed);           // has frame i's message arrived?
+ $('num').textContent=`Frame ${k+1} of ${N}`; $('cap').textContent=caps[k];
+ $('cap').style.transform=`translateY(${(1-ease(u/.35))*14}px)`;
+ $('dots').innerHTML=caps.map((_,i)=>`<i style="left:${1480/2-N*33+i*66}px;${i<=k?'background:#ffc75a':''}"></i>`).join('');
+ const slip=(has,wrote)=>has?`I read<b>10</b>${wrote?'so I write 9':''}`:`<span style="display:block;padding-top:40px;color:#8b7f95">nothing read yet</span>`;
+ $('sa').innerHTML=slip(at(1),at(3)); $('sb').innerHTML=slip(at(2),at(5));
+ const v=at(4)?9:10; $('flap').textContent=v;
+ const flipT=(k===4||k===6)&&u>1.0&&u<1.45?(u-1.0)/.45:null;
+ $('flap').style.transform=flipT===null?'none':`scaleY(${Math.abs(Math.cos(flipT*Math.PI))*.9+.1})`;
+ let p=[];
+ if(at(3)&&!at(4)) p.push(`<span style="color:${A}">A’s pending write: 9</span>`);
+ if(at(5)&&!at(6)) p.push(`<span style="color:${B}">B’s pending write: 9</span>`);
+ if(at(6)) p.push('<span style="color:#ffd375">9 overwritten with 9</span>');
+ $('pend').innerHTML=p.join('<br>');
+ const s=(at(4)?1:0)+(at(6)?1:0);
+ $('sold').innerHTML=`tickets sold: <b style="font-size:30px;color:${k===7?'#ff6b6b':'#fff3dc'}">${s}</b>`+(s>0?`<div class="stub" style="left:80px;border-color:${A}">Asha</div>`:'')+(s>1?`<div class="stub" style="left:250px;border-color:${B}">Bruno</div>`:'');
+ const wrong=k===7;
+ $('board').style.borderColor=wrong?'#ff6b6b':'#6b6488';
+ $('board').style.boxShadow=wrong?`0 0 ${40+14*Math.sin(u*5)}px #ff6b6b88`:'0 30px 70px #000a';
+ if(wrong) $('pend').innerHTML='<span style="color:#ff8f8f;font-size:27px">should be 8</span>';
+ const m=msgs[k], el=$('msg');
+ if(!m){el.style.display='none';return}
+ const [who,reply,text]=m, a=who==='a';
+ el.style.display='block'; el.style.background=a?A:B;
+ const booth=a?270:1330, db=a?600:1000, p1=ease(u/1.0);
+ // a read goes out and comes back; a write or commit goes one way and stays at the board's edge
+ let x=booth+(db-booth)*p1, label=text;
+ if(reply){ label=u<0.7?'SELECT':'10'; const out=ease(u/.55), back=ease((u-.7)/.55); x=u<.7?booth+(db-booth)*out:db+(booth-db)*back; }
+ el.textContent=label; el.style.top='582px';
+ el.style.left=(x-el.offsetWidth/2)+'px';
+};
+window.__seek(0);
+</script></body></html>

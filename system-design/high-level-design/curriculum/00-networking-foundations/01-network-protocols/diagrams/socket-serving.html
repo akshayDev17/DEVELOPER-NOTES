@@ -1,0 +1,163 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Serving many callers</title>
+<!-- Source of the socket-srv-* stills and GIFs. Open with #stall, #helpers, #bill, #loop, #price or #doorman.
+     The drawing helpers are the same as in socket-invention.html. -->
+<style>
+  body { margin: 0; background: #F8F4E9; }
+  svg { display: block; font-family: Inter, system-ui, sans-serif; fill: #1F2F4A; }
+</style>
+<body>
+<script>
+const INK = '#1F2F4A', MUTED = '#5A6475', PAPER = '#F8F4E9', CARD = '#FFFDF8', SAND = '#EEE7D6', LINE = '#8E95A3';
+const GREEN = '#17885C', MINT = '#D9F1E4', BLUE = '#D9E2F0', TEAL = '#2F5E8C';
+
+const text = (x, y, s, { size = 28, weight = 450, fill = INK, anchor = 'middle' } = {}) =>
+  `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}">${s}</text>`;
+const box = (x, y, w, h, { fill = CARD, stroke = INK, r = 14, sw = 2.5, dash = '' } = {}) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-dasharray="${dash}"/>`;
+const sheet = body => `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="968" viewBox="0 0 1600 968">
+  <defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#EDE6D5" stroke-width="1.5"/></pattern></defs>
+  <rect width="1600" height="968" fill="${PAPER}"/><rect width="1600" height="968" fill="url(#grid)"/>${body}</svg>`;
+
+const clamp = v => Math.min(1, Math.max(0, v));
+const ease = v => v < .5 ? 4 * v ** 3 : 1 - (2 - 2 * v) ** 3 / 2;
+const during = (t, from, to) => ease(clamp((t - from) / (to - from)));
+const chip = ([x, y], s, fill = GREEN, w = 150) => box(x - w / 2, y - 26, w, 52, { fill, stroke: PAPER, sw: 3, r: 9 }) + text(x, y + 9, s, { size: 25, weight: 750, fill: CARD });
+// A chip in flight exists only between its two times. `stop` below 1 ends the flight part of the way.
+const fly = (t, from, to, a, b, s, fill, stop = 1) => {
+  if (t < from || t >= to) return '';
+  const p = during(t, from, to) * stop;
+  return chip([a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p], s, fill);
+};
+const cross = ([x, y]) => `<path d="M${x - 24} ${y - 24}l48 48m0-48l-48 48" stroke="${INK}" stroke-width="10" stroke-linecap="round"/>`;
+const bar = (x, y, w, p, label) => text(x + w / 2, y - 12, label, { size: 24, weight: 700 }) + box(x, y, w, 26, { r: 13, sw: 2 }) + box(x, y, Math.max(26, w * p), 26, { r: 13, sw: 0, stroke: 'none', fill: GREEN });
+
+// The same places in every picture: callers on the left, their sockets in the server’s kernel, the server program on the right.
+const Y = [110, 440];
+const caller = (i, name, state, lit) => box(40, Y[i] + 40, 330, 190, { sw: lit ? 5 : 2.5, stroke: lit ? GREEN : INK }) +
+  text(205, Y[i] + 115, name, { size: 34, weight: 800 }) + text(205, Y[i] + 175, state, { size: 26, weight: 600, fill: MUTED });
+const kernel = () => box(500, 60, 400, 750, { fill: SAND, stroke: LINE, sw: 2 }) + text(524, 100, 'server’s kernel', { size: 27, weight: 800, anchor: 'start', fill: MUTED });
+const sock = (i, lit) => box(540, Y[i] + 40, 320, 190, { sw: lit ? 6 : 2.5, stroke: lit ? GREEN : INK }) +
+  text(700, Y[i] + 84, `socket ${8 + i}`, { size: 29, weight: 800 }) + box(560, Y[i] + 110, 280, 96, { r: 10, sw: 2, stroke: LINE, fill: PAPER, dash: '8 7' });
+const worker = (y, h, title, lines) => box(1030, y, 530, h) + text(1295, y + 52, title, { size: 31, weight: 800 }) +
+  lines.map(([s, how], i) => (how === 'lit' || how === 'wait' ? box(1060, y + 76 + i * 50, 470, 42, { r: 8, sw: 0, stroke: 'none', fill: how === 'lit' ? GREEN : BLUE }) : '') +
+    text(1295, y + 106 + i * 50, s, { size: 27, weight: 700, fill: how === 'lit' ? CARD : how === 'done' ? MUTED : INK })).join('');
+const IN = i => [205 + 165, Y[i] + 195], AT = i => [700, Y[i] + 198], OUT = [1150, 700];
+const caption = (t, captions) => {
+  const i = captions.findLastIndex(([at]) => t >= at), [, title, sub] = captions[i];
+  return text(800, 882, (captions.length > 1 ? `${i + 1}/${captions.length} · ` : '') + title, { size: 43, weight: 750, fill: GREEN }) + text(800, 934, sub, { size: 32, weight: 550 });
+};
+const scene = rest => sheet(kernel() + rest);
+const FILMS = {};
+
+FILMS.stall = { seconds: 24, draw: t => {
+  const caps = [
+    [0, 'Postgres calls recv on the app’s socket', 'Nothing is there, so Postgres sleeps.'],
+    [4, 'the dashboard sends a query', 'It lands in socket 9.'],
+    [8.4, 'nobody reads it', 'Postgres is asleep, waiting on socket 8 only.'],
+    [13.6, 'at last the app sends', 'recv on socket 8 returns.'],
+    [18, 'only now is the dashboard heard', 'One silent caller stalled another.'],
+  ];
+  const appSent = t >= 15.6, waited = t >= 6 && t < 18 ? `waiting ${Math.floor(t - 6) + 1} s` : t >= 18 ? 'served' : 'connected';
+  return scene(caller(0, 'Booking app', t >= 13.6 ? 'sends' : 'silent') + caller(1, 'Dashboard', waited) + sock(0, t < 16.4) + sock(1, t >= 18) +
+    worker(230, 250, 'Postgres', [['recv(8)', t < 16.4 ? 'wait' : 'done'], ['recv(9)', t >= 18 ? 'lit' : '']]) +
+    fly(t, 4, 6, IN(1), AT(1), 'query', GREEN) + (t >= 6 && t < 19 ? chip(AT(1), 'query', GREEN) : '') +
+    fly(t, 13.6, 15.6, IN(0), AT(0), 'query', TEAL) + (appSent && t < 16.4 ? chip(AT(0), 'query', TEAL) : '') +
+    fly(t, 16.4, 17.8, AT(0), [1150, 530], 'query', TEAL) + fly(t, 19, 20.6, AT(1), [1440, 530], 'query', GREEN) + caption(t, caps));
+} };
+
+FILMS.helpers = { seconds: 24, draw: t => {
+  const caps = [
+    [0, 'one process for each caller', 'Each sleeps in recv on its own socket.'],
+    [4, 'the dashboard sends a query', 'It lands in socket 9.'],
+    [8, 'only the dashboard’s process wakes', 'It reads the query and answers.'],
+    [13, 'the app is still silent', 'Its process sleeps. Nobody else is held up.'],
+    [18, 'Postgres really works this way', 'One server process per connection.'],
+  ];
+  const awake = t >= 6.2 && t < 13;
+  return scene(caller(0, 'Booking app', 'silent') + caller(1, 'Dashboard', t >= 12.4 ? 'got its answer' : 'connected') + sock(0) + sock(1, awake) +
+    worker(110, 200, 'process for the app', [['recv(8)  …', 'wait']]) +
+    worker(440, 250, 'process for the dashboard', [[awake ? 'recv(9)' : 'recv(9)  …', awake && t < 10 ? 'lit' : awake ? 'done' : 'wait'], ['send(answer)', t >= 10 && t < 13 ? 'lit' : '']]) +
+    fly(t, 4, 6, IN(1), AT(1), 'query', GREEN) + (t >= 6 && t < 8.4 ? chip(AT(1), 'query', GREEN) : '') +
+    fly(t, 8.4, 9.8, AT(1), [1150, 670], 'query', GREEN) + fly(t, 10.4, 12.4, AT(1), IN(1), 'answer', INK) + caption(t, caps));
+} };
+
+FILMS.bill = { seconds: 1, draw: () => {
+  const busy = [7, 38, 81];
+  return sheet(text(800, 80, '100 callers, 100 processes', { size: 40, weight: 800 }) +
+    Array.from({ length: 100 }, (_, i) => box(250 + (i % 20) * 56, 140 + Math.floor(i / 20) * 96, 44, 72, { r: 8, sw: 2, fill: busy.includes(i) ? GREEN : SAND, stroke: busy.includes(i) ? GREEN : LINE })).join('') +
+    box(400, 660, 36, 36, { r: 6, sw: 0, stroke: 'none', fill: GREEN }) + text(450, 688, 'has a query', { size: 28, anchor: 'start', weight: 650 }) +
+    box(850, 660, 36, 36, { r: 6, fill: SAND, stroke: LINE }) + text(900, 688, 'asleep, still using memory', { size: 28, anchor: 'start', weight: 650 }) +
+    text(800, 770, 'How busy each one is here is illustrative. 100 is PostgreSQL’s usual default limit.', { size: 26, fill: MUTED }) +
+    caption(0, [[0, 'a sleeping helper is not free', '10,000 callers would mean 10,000 processes, mostly doing nothing.']]));
+} };
+
+FILMS.loop = { seconds: 34, draw: t => {
+  const caps = [
+    [0, 'one thread watches every socket', '“Wake me when ANY of these has something.” (epoll, kqueue)'],
+    [4, 'the dashboard sends', 'The kernel marks socket 9 ready.'],
+    [8, 'the thread wakes and serves socket 9', 'The read cannot block: the bytes are already there.'],
+    [13, 'back to waiting on all of them', 'Nobody is asleep beside one socket.'],
+    [17, 'half a query arrives from the app', 'The thread reads it and has to remember it.'],
+    [22, 'it goes back to waiting', 'A half query is kept under socket 8.'],
+    [27, 'the rest arrives: now it can act', 'One thread, many callers: an event loop.'],
+  ];
+  const wake = (t >= 6.2 && t < 13) || (t >= 19 && t < 22) || t >= 29 && t < 32;
+  const half = t >= 20.4 && t < 30.4 ? 'socket 8: half a query' : t >= 30.4 ? 'socket 8: whole query' : 'nothing half-read';
+  return scene(caller(0, 'Booking app', t >= 17 && t < 27 ? 'slow network' : 'connected') + caller(1, 'Dashboard', 'connected') +
+    sock(0, t >= 19 && t < 22 || t >= 29 && t < 32) + sock(1, t >= 6.2 && t < 13) +
+    worker(150, 340, 'one thread', [['wait for any socket', wake ? '' : 'wait'], ['read the ready one', wake && !(t >= 10 && t < 13) && !(t >= 30.4) ? 'lit' : ''], ['answer, if complete', (t >= 10 && t < 13) || (t >= 30.4 && t < 32) ? 'lit' : '']]) +
+    box(1030, 540, 530, 150, { fill: CARD }) + text(1295, 590, 'what the thread remembers', { size: 27, weight: 800 }) + text(1295, 650, half, { size: 27, weight: 650, fill: MUTED }) +
+    fly(t, 4, 6, IN(1), AT(1), 'query', GREEN) + (t >= 6 && t < 8.4 ? chip(AT(1), 'query', GREEN) : '') + fly(t, 8.4, 9.8, AT(1), [1295, 450], 'query', GREEN) +
+    fly(t, 10.6, 12.6, AT(1), IN(1), 'answer', INK) +
+    fly(t, 17, 19, IN(0), AT(0), 'half', TEAL) + (t >= 19 && t < 19.6 ? chip(AT(0), 'half', TEAL) : '') + fly(t, 19.6, 20.4, AT(0), [1295, 650], 'half', TEAL) +
+    fly(t, 27, 29, IN(0), AT(0), 'rest', TEAL) + (t >= 29 && t < 29.6 ? chip(AT(0), 'rest', TEAL) : '') + fly(t, 29.6, 30.4, AT(0), [1295, 650], 'rest', TEAL) +
+    fly(t, 31, 33, AT(0), IN(0), 'answer', INK) + caption(t, caps));
+} };
+
+FILMS.price = { seconds: 1, draw: () => {
+  const panel = (x, title) => box(x, 90, 700, 680) + text(x + 350, 160, title, { size: 36, weight: 800 });
+  const row = (x, y, a, b, fill) => box(x + 50, y, 600, 84, { r: 10, fill }) + text(x + 80, y + 54, a, { size: 29, weight: 800, anchor: 'start', fill: fill === INK ? CARD : INK }) +
+    text(x + 620, y + 54, b, { size: 28, weight: 600, anchor: 'end', fill: fill === INK ? CARD : INK });
+  return sheet(panel(60, 'You keep the state') + row(60, 220, 'socket 8', 'half a query', BLUE) + row(60, 326, 'socket 9', 'nothing', CARD) + row(60, 432, 'socket 10', 'half an answer unsent', BLUE) +
+    text(410, 610, 'A sleeping process remembered this', { size: 29, weight: 600 }) + text(410, 656, 'by being where it was.', { size: 29, weight: 600 }) +
+    panel(840, 'One slow task stalls all') + row(840, 220, 'socket 8', 'a 5 s report', INK) + row(840, 326, 'socket 9', 'waiting', CARD) + row(840, 432, 'socket 10', 'waiting', CARD) +
+    text(1190, 610, 'There is only one thread.', { size: 29, weight: 600 }) + text(1190, 656, 'So no handler may block.', { size: 29, weight: 600 }) +
+    caption(0, [[0, 'what the event loop costs', 'Bookkeeping becomes your job, and every task must be short.']]));
+} };
+
+FILMS.doorman = { seconds: 32, draw: t => {
+  const caps = [
+    [0, 'many copies of the app want Postgres', 'PgBouncer stands between them: one thread, an event loop.'],
+    [4, 'a query arrives', 'PgBouncer lends it one of its few Postgres connections.'],
+    [10, 'two more at once', 'Both connections are now in use.'],
+    [15.4, 'a fourth has to wait', 'It is held at PgBouncer, not given a new process.'],
+    [21, 'a connection comes free', 'The waiting query takes it.'],
+    [26.6, 'thousands in front, a few behind', 'Apps that are idle cost only a socket and a little memory.'],
+  ];
+  const app = i => [190, 130 + i * 120], mid = [800, 420], db = j => [1350, 300 + j * 240];
+  const link = (a, b) => `<path d="M${a[0]} ${a[1]}L${b[0]} ${b[1]}" stroke="${LINE}" stroke-width="3"/>`;
+  // [app, connection, leaves the app, leaves PgBouncer, comes free]
+  const trips = [[1, 0, 4, 6.6, 21, TEAL], [3, 1, 10, 12.6, 25, GREEN], [0, 0, 15.4, 22.2, 28, INK]];
+  const inUse = j => trips.some(([, c, , go, free]) => c === j && t >= go + 1.6 && t < free);
+  return sheet(Array.from({ length: 6 }, (_, i) => link([310, app(i)[1]], [610, mid[1]])).join('') + link([990, 420], [1190, db(0)[1]]) + link([990, 420], [1190, db(1)[1]]) +
+    Array.from({ length: 6 }, (_, i) => box(70, app(i)[1] - 46, 240, 92) + text(190, app(i)[1] + 10, `app copy ${i + 1}`, { size: 28, weight: 700 })).join('') +
+    box(610, 220, 380, 400, { sw: 5, stroke: GREEN }) + text(800, 290, 'PgBouncer', { size: 38, weight: 800 }) + text(800, 336, 'one thread, event loop', { size: 25, weight: 600, fill: MUTED }) +
+    [0, 1].map(j => box(1190, db(j)[1] - 90, 340, 180, { sw: inUse(j) ? 6 : 2.5, stroke: inUse(j) ? GREEN : INK }) + text(1360, db(j)[1] - 26, `Postgres process ${j + 1}`, { size: 28, weight: 800 }) +
+      text(1360, db(j)[1] + 24, inUse(j) ? 'working' : 'idle', { size: 26, weight: 600, fill: MUTED })).join('') +
+    trips.map(([i, j, leave, go, free, fill]) => fly(t, leave, leave + 2, [310, app(i)[1]], [800, 450], 'query', fill) +
+      (t >= leave + 2 && t < go ? chip([800, t >= 15.4 && leave === 15.4 ? 530 : 450], leave === 15.4 ? 'waiting' : 'query', fill) : '') +
+      fly(t, go, go + 1.6, [800, 450], [1360, db(j)[1] + 62], 'query', fill) + (t >= go + 1.6 && t < free - 1.8 ? chip([1360, db(j)[1] + 62], 'query', fill) : '') +
+      fly(t, free - 1.8, free, [1360, db(j)[1] + 62], [310, app(i)[1]], 'answer', fill)).join('') + caption(t, caps));
+} };
+
+const SPEED = .5814;
+const film = FILMS[location.hash.slice(1)] || FILMS.stall;
+const show = t => { document.body.innerHTML = film.draw(t % film.seconds); };
+let playing = true;
+window.__duration = film.seconds / SPEED;
+window.__seek = t => { playing = false; show(t * SPEED); };
+const play = ms => { if (playing) { show(ms / 1000 * SPEED); requestAnimationFrame(play); } };
+play(0);
+</script>

@@ -1,0 +1,214 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Inventing the socket</title>
+<!-- Source of the socket-inv-* stills and GIFs. Open with #wall, #buffer, #ticket, #connect, #accept, #machines or #recap.
+     The drawing helpers are the same as in socket-diagrams.html. Each picture shows only what has been invented by then. -->
+<style>
+  body { margin: 0; background: #F8F4E9; }
+  svg { display: block; font-family: Inter, system-ui, sans-serif; fill: #1F2F4A; }
+</style>
+<body>
+<script>
+const INK = '#1F2F4A', MUTED = '#5A6475', PAPER = '#F8F4E9', CARD = '#FFFDF8', SAND = '#EEE7D6', LINE = '#8E95A3';
+const GREEN = '#17885C', MINT = '#D9F1E4', BLUE = '#D9E2F0', TEAL = '#2F5E8C';
+
+const text = (x, y, s, { size = 28, weight = 450, fill = INK, anchor = 'middle' } = {}) =>
+  `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}">${s}</text>`;
+const box = (x, y, w, h, { fill = CARD, stroke = INK, r = 14, sw = 2.5, dash = '' } = {}) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-dasharray="${dash}"/>`;
+const path = (d, { stroke = INK, sw = 3, dash = '', end = true } = {}) =>
+  `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-dasharray="${dash}" ${end ? `marker-end="url(#${stroke === GREEN ? 'green' : 'ink'})"` : ''}/>`;
+const marker = (id, color) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="15" markerHeight="15"
+  markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${color}"/></marker>`;
+const sheet = body => `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="968" viewBox="0 0 1600 968">
+  <defs>${marker('ink', INK)}${marker('green', GREEN)}
+  <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#EDE6D5" stroke-width="1.5"/></pattern></defs>
+  <rect width="1600" height="968" fill="${PAPER}"/><rect width="1600" height="968" fill="url(#grid)"/>${body}</svg>`;
+
+const clamp = v => Math.min(1, Math.max(0, v));
+const ease = v => v < .5 ? 4 * v ** 3 : 1 - (2 - 2 * v) ** 3 / 2;
+const during = (t, from, to) => ease(clamp((t - from) / (to - from)));
+const chip = ([x, y], s, fill = GREEN, h = 50) => box(x - 58, y - h / 2, 116, h, { fill, stroke: PAPER, sw: 3, r: 8 }) + text(x, y + 9, s, { size: 25, weight: 750, fill: CARD });
+// A chip in flight exists only between its two times.
+const fly = (t, from, to, a, b, s, fill) => t >= from && t < to
+  ? chip([a[0] + (b[0] - a[0]) * during(t, from, to), a[1] + (b[1] - a[1]) * during(t, from, to)], s, fill) : '';
+
+// The same places in every picture: three programs on top, the kernel below.
+const APP = { x: 40, w: 360, name: 'Booking app' };
+const PG = { x: 440, w: 720, name: 'Postgres' };
+const DASH = { x: 1200, w: 360, name: 'Dashboard' };
+const SLOT = { app: [70, 300], new1: [455, 215], pg: [692, 215], new2: [930, 215], dash: [1230, 300] };
+const mid = slot => SLOT[slot][0] + SLOT[slot][1] / 2;
+
+const program = (p, { calls = [], now = -1, ran = 0, note = '', waiting = false, on = false } = {}) =>
+  box(p.x, 36, p.w, 310, { sw: on ? 5 : 2.5, stroke: on ? GREEN : INK }) + text(p.x + p.w / 2, 82, p.name, { size: 34, weight: 800 }) +
+  calls.map((c, i) => {
+    const y = 108 + i * 38, lit = i === now, done = !lit && i < Math.max(now, ran);
+    return (lit ? box(p.x + 24, y, p.w - 48, 34, { r: 8, sw: 0, stroke: 'none', fill: waiting ? BLUE : GREEN }) : '') +
+      text(p.x + p.w / 2, y + 25, c + (lit && waiting ? '  …' : done ? '  ✓' : ''), { size: 25, weight: lit ? 750 : 550, fill: lit && !waiting ? CARD : done ? MUTED : INK });
+  }).join('') + (note ? text(p.x + p.w / 2, 320, note, { size: 26, weight: 600, fill: MUTED }) : '');
+
+const kernel = (x = 20, w = 1560, label = 'Kernel') => box(x, 420, w, 390, { fill: SAND, stroke: LINE, sw: 2 }) +
+  text(x + 24, 458, label, { size: 28, weight: 800, anchor: 'start', fill: MUTED });
+
+// A socket in the kernel: a title, a line under it, and the bytes waiting to be read.
+const socket = (slot, title, sub, chips = [], { lit = false } = {}) => {
+  const [x, w] = SLOT[slot];
+  return box(x, 490, w, 290, { sw: lit ? 6 : 2.5, stroke: lit ? GREEN : INK, fill: CARD }) +
+    text(x + w / 2, 530, title, { size: 27, weight: 800 }) + text(x + w / 2, 564, sub, { size: 23, weight: 600, fill: MUTED }) +
+    text(x + w / 2, 610, 'waiting bytes', { size: 21, weight: 600, fill: MUTED }) +
+    box(x + 14, 624, w - 28, 140, { r: 10, sw: 2, stroke: LINE, fill: PAPER, dash: '8 7' }) +
+    chips.map(([s, fill], i) => chip([x + w / 2 + (w > 250 ? (i % 2 ? 62 : -62) : 0), w > 250 ? 660 + Math.floor(i / 2) * 58 : 643 + i * 34], s, fill, w > 250 ? 50 : 32)).join('');
+};
+const tie = (a, b, color = GREEN, y = 812) => path(`M${mid(a)} 782V${y}H${mid(b)}V784`, { stroke: color, sw: 6, end: false });
+
+const caption = (t, captions) => {
+  const i = captions.findLastIndex(([at]) => t >= at), [, title, sub] = captions[i];
+  return (captions.length > 1 ? text(800, 878, `${i + 1}/${captions.length} · ${title}`, { size: 44, weight: 750, fill: GREEN }) : text(800, 878, title, { size: 44, weight: 750, fill: GREEN })) +
+    text(800, 932, sub, { size: 33, weight: 550 });
+};
+
+const FILMS = {};
+
+FILMS.wall = { seconds: 1, draw: () => {
+  const memory = (x, lines) => box(x, 200, 520, 430, { sw: 4 }) + text(x + 260, 262, lines[0], { size: 40, weight: 800 }) +
+    box(x + 40, 300, 440, 290, { fill: SAND, stroke: LINE }) + text(x + 260, 346, 'its own memory', { size: 27, weight: 700, fill: MUTED });
+  return sheet(memory(90, ['Booking app']) + memory(990, ['Postgres']) +
+    box(170, 390, 360, 68) + text(350, 434, 'call a function', { size: 30, weight: 700 }) +
+    path('M530 424H770') + `<path d="M778 398l52 52m0-52l-52 52" stroke="${INK}" stroke-width="10" stroke-linecap="round"/>` +
+    path('M804 130V760', { end: false, stroke: LINE, sw: 6, dash: '18 16' }) +
+    chip([1250, 470], 'bytes') + text(1250, 540, 'the app needs these', { size: 27, weight: 600 }) +
+    caption(0, [[0, 'A function call cannot cross over', 'It runs inside one program, using that program’s memory.']]));
+} };
+
+FILMS.buffer = { seconds: 21, draw: t => {
+  const caps = [
+    [0, 'Postgres has bytes to hand over', 'They are in its own memory. The app cannot reach them.'],
+    [3.4, 'Postgres asks the kernel: send', 'A system call. The kernel copies the bytes into its own memory.'],
+    [7.2, 'the app is busy', 'The bytes wait in the kernel. That holding place is a buffer.'],
+    [10.6, 'the app asks the kernel: recv', 'Now the bytes move into the app’s memory.'],
+    [14.2, 'talk goes the other way too', 'The app sends. A second buffer holds its bytes.'],
+    [17.6, 'Postgres takes them with recv', 'One buffer for each direction.'],
+  ];
+  const held = (x, label, full) => box(x, 540, 420, 190, { sw: 2.5, fill: CARD }) + text(x + 210, 584, label, { size: 27, weight: 750 }) +
+    box(x + 30, 610, 360, 90, { r: 10, sw: 2, stroke: LINE, fill: PAPER, dash: '8 7' }) + (full ? chip([x + 210, 655], full[0], full[1]) : '');
+  const L = [330, 655], R = [1270, 655], APPMEM = [220, 250], PGMEM = [800, 250];
+  return sheet(kernel() + program(APP, { note: t < 10.6 && t >= 7.2 ? 'busy with something else' : '', on: (t >= 10.6 && t < 17.6) }) +
+    program(PG, { on: (t >= 3.4 && t < 7.2) || t >= 17.6 }) + held(120, 'bytes for the app', t >= 5.6 && t < 11.4 ? ['bytes', GREEN] : null) +
+    held(1060, 'bytes for Postgres', t >= 16.4 && t < 18.4 ? ['reply', TEAL] : null) +
+    (t < 3.8 ? chip(PGMEM, 'bytes') : '') + fly(t, 3.8, 5.6, PGMEM, L, 'bytes') + fly(t, 11.4, 13.2, L, APPMEM, 'bytes') +
+    (t >= 13.2 ? chip(APPMEM, 'bytes') : '') + (t >= 14.2 && t < 14.8 ? chip([220, 190], 'reply', TEAL) : '') + fly(t, 14.8, 16.4, [220, 190], R, 'reply', TEAL) +
+    fly(t, 18.4, 20, R, PGMEM, 'reply', TEAL) + (t >= 20 ? chip(PGMEM, 'reply', TEAL) : '') + caption(t, caps));
+} };
+
+FILMS.ticket = { seconds: 1, draw: () => {
+  const row = (y, n, what, lit) => box(380, y, 320, 62, { r: 0, fill: lit ? MINT : CARD }) + text(440, y + 42, n, { size: 32, weight: 800 }) + text(590, y + 41, what, { size: 27, weight: 650 });
+  return sheet(kernel() + program(PG, { calls: ['socket() gave back 7', 'send(7, bytes)'], now: 1 }) +
+    text(540, 500, 'Postgres’s table', { size: 27, weight: 750 }) + row(520, '3', 'a log file') + row(582, '7', 'a socket', true) +
+    box(920, 480, 420, 300, { sw: 5, stroke: GREEN }) + text(1130, 530, 'socket', { size: 36, weight: 800 }) +
+    box(950, 560, 360, 84, { r: 10, fill: PAPER, stroke: LINE }) + text(1130, 612, 'bytes coming in', { size: 27, weight: 650 }) +
+    box(950, 668, 360, 84, { r: 10, fill: PAPER, stroke: LINE }) + text(1130, 720, 'bytes going out', { size: 27, weight: 650 }) +
+    path('M700 613H912', { stroke: GREEN, sw: 6 }) + path('M800 346V400H540V470', { sw: 4 }) +
+    caption(0, [[0, 'the program holds only a number', '7 is an entry in a table. The socket itself stays in the kernel.']]));
+} };
+
+FILMS.connect = { seconds: 18, draw: t => {
+  const caps = [
+    [0, 'Postgres has claimed port 5432', 'bind: “bytes for 5432 are mine.” Nobody can call it yet.'],
+    [3.4, 'listen: “you may call me”', 'The kernel now accepts requests for 5432.'],
+    [6.8, 'the app gets a socket of its own', 'socket() gives it a number too.'],
+    [10, 'connect: “join me to 5432”', 'The app’s kernel side asks for the port it already knows.'],
+    [14, 'the two sockets are tied', 'Bytes sent into one now come out of the other.'],
+  ];
+  return sheet(kernel() + program(APP, { calls: ['socket()', 'connect(5432)'], now: t < 6.8 ? -1 : t < 10 ? 0 : t < 14 ? 1 : 2, waiting: t >= 10 && t < 14 }) +
+    program(PG, { calls: ['socket()', 'bind(5432)', 'listen()'], now: t >= 3.4 && t < 6.8 ? 2 : -1, ran: t < 3.4 ? 2 : 3 }) +
+    socket('pg', 'port 5432', t >= 3.4 ? 'listening' : 'claimed', [], { lit: t >= 3.4 && t < 6.8 }) +
+    (t >= 6.8 ? socket('app', 'app’s socket', t >= 14 ? 'joined to 5432' : 'not joined', [], { lit: t < 10 }) : '') +
+    fly(t, 10.6, 13.6, [mid('app'), 700], [mid('pg'), 700], 'join?', INK) + (t >= 14 ? tie('app', 'pg') : '') + caption(t, caps));
+} };
+
+FILMS.accept = { seconds: 34, draw: t => {
+  const caps = [
+    [0, 'the app is joined to 5432', 'So far there is one caller.'],
+    [3.4, 'the dashboard connects to 5432 too', 'The same port, the same socket.'],
+    [7, 'both of them send', 'All the bytes land in one place.'],
+    [12.6, 'whose bytes are whose?', 'Postgres reads one mixed stream. Nothing marks the sender.'],
+    [17, 'so: the 5432 socket only takes callers', 'It will carry no bytes at all.'],
+    [21, 'accept: a new socket for the app', 'Postgres gets a new number, 8.'],
+    [24.4, 'accept again: another for the dashboard', 'A second new number, 9.'],
+    [28, 'both send again', 'Each caller’s bytes wait in its own socket.'],
+  ];
+  const fixed = t >= 17, A = TEAL;
+  const sends = fixed
+    ? [[28.4, 'app', 'new1', 'app 1', A], [29.4, 'dash', 'new2', 'dash 1', GREEN], [30.4, 'app', 'new1', 'app 2', A], [31.4, 'dash', 'new2', 'dash 2', GREEN]]
+    : [[7.4, 'app', 'pg', 'app 1', A], [8.6, 'dash', 'pg', 'dash 1', GREEN], [9.8, 'app', 'pg', 'app 2', A], [11, 'dash', 'pg', 'dash 2', GREEN]];
+  const landed = slot => sends.filter(([at, , to]) => to === slot && t >= at + 1.2).map(([, , , s, fill]) => [s, fill]);
+  const calls = ['listen()', 'accept() → 8', 'accept() → 9'].slice(0, t < 21 ? 1 : t < 24.4 ? 2 : 3);
+  return sheet(kernel() + program(APP, { note: t >= 28 ? 'sending' : '' }) + program(DASH, { note: t >= 3.4 && t < 7 ? 'connect(5432)' : t >= 28 ? 'sending' : '' , on: t >= 3.4 && t < 7 }) +
+    program(PG, { calls, now: t < 21 || t >= 28 ? -1 : t < 24.4 ? 1 : 2, ran: calls.length, note: t >= 12.6 && t < 17 ? 'whose is this?' : '' }) +
+    socket('app', 'app’s socket', !fixed ? 'joined to 5432' : t < 21 ? 'calling 5432' : 'joined to 8') +
+    socket('pg', 'port 5432', fixed ? 'only takes callers' : 'listening', fixed ? [] : landed('pg'), { lit: t >= 17 && t < 21 }) +
+    (t >= 3.4 ? socket('dash', 'dashboard’s socket', !fixed ? 'joined to 5432' : t < 24.4 ? 'calling 5432' : 'joined to 9') : '') +
+    (t >= 21 ? socket('new1', 'socket 8', 'for the app', landed('new1'), { lit: t < 24.4 }) : '') +
+    (t >= 24.4 ? socket('new2', 'socket 9', 'for the dashboard', landed('new2'), { lit: t < 28 }) : '') +
+    (!fixed ? tie('app', 'pg') + (t >= 6 ? tie('dash', 'pg') : '') : '') + (t >= 22.6 ? tie('app', 'new1') : '') + (t >= 26 ? tie('dash', 'new2', TEAL, 800) : '') +
+    fly(t, 4, 5.8, [mid('dash'), 720], [mid('pg'), 720], 'join?', INK) +
+    sends.map(([at, from, to, s, fill]) => fly(t, at, at + 1.2, [mid(from), 690], [mid(to), 690], s, fill)).join('') + caption(t, caps));
+} };
+
+FILMS.machines = { seconds: 1, draw: () => {
+  const machine = (x, w, title, ip) => box(x, 30, w, 800, { fill: 'none', sw: 4, dash: '16 10' }) + text(x + w / 2, 76, `${title} · ${ip}`, { size: 33, weight: 800 }) +
+    box(x + 20, 440, w - 40, 370, { fill: SAND, stroke: LINE, sw: 2 }) + text(x + 44, 478, 'Kernel', { size: 27, weight: 800, anchor: 'start', fill: MUTED });
+  const prog = (x, w, name) => box(x, 130, w, 180) + text(x + w / 2, 232, name, { size: 33, weight: 800 });
+  const sock = (x, w, port, sub) => box(x, 530, w, 200) + text(x + w / 2, 610, port, { size: 28, weight: 800 }) + text(x + w / 2, 656, sub, { size: 23, weight: 600, fill: MUTED });
+  return sheet(machine(30, 620, 'Laptop', '10.0.0.5') + machine(950, 620, 'Database server', '10.0.0.9') +
+    prog(70, 250, 'Booking app') + prog(360, 250, 'Dashboard') + prog(990, 540, 'Postgres') +
+    sock(70, 250, 'port 50111', 'the app’s end') + sock(360, 250, 'port 50112', 'the dashboard’s end') +
+    sock(990, 165, '5432', 'takes callers') + sock(1178, 165, '5432', 'for the app') + sock(1366, 165, '5432', 'for the dash') +
+    path('M650 660H950', { end: false, stroke: GREEN, sw: 8 }) + text(800, 640, 'network', { size: 27, weight: 750, fill: GREEN }) +
+    caption(0, [[0, 'an end is now IP + port', '10.0.0.5:50111 talks to 10.0.0.9:5432. Addresses are illustrative.']]));
+} };
+
+FILMS.recap = { seconds: 45, draw: t => {
+  const caps = [
+    [0, 'Postgres: socket()', 'It gets a socket, known to it as a number.'],
+    [3.2, 'Postgres: bind(5432)', 'It claims a port that others can know.'],
+    [6.4, 'Postgres: listen()', 'It may now be called.'],
+    [9.6, 'Postgres: accept(), and waits', 'No caller yet.'],
+    [12.8, 'app: socket()', 'The app gets a socket of its own.'],
+    [16, 'app: connect(10.0.0.9:5432)', 'Machine first, then port.'],
+    [19.8, 'accept returns a new socket', 'This one belongs to the app. 5432 keeps taking callers.'],
+    [23.2, 'app: send', 'The kernels carry the bytes across.'],
+    [26.6, 'Postgres: recv', 'It reads from the app’s socket only.'],
+    [30, 'Postgres: send, app: recv', 'The same two calls, the other way round.'],
+    [34.4, 'dashboard: socket() and connect', 'The same address as the app used.'],
+    [38.4, 'accept again: one more socket', 'One per caller. Every call has now been invented.'],
+  ];
+  const at = i => caps[i][0];
+  const step = (times) => times.filter(x => t >= x).length - 1;
+  const appNow = step([at(4), at(5), at(7), at(9), at(10)]);
+  const pgNow = step([0, at(1), at(2), at(3), at(8), at(9), at(10)]);
+  const pgWait = (t >= at(3) && t < at(6)) || t >= 36.4 && t < at(11);
+  return sheet(kernel() + program(APP, { calls: ['socket()', 'connect()', 'send()', 'recv()'], now: appNow, waiting: (t >= at(5) && t < at(6)) || (t >= at(9) && t < 32) }) +
+    program(PG, { calls: ['socket()', 'bind()', 'listen()', 'accept()', 'recv()', 'send()'], now: pgNow >= 6 ? 3 : pgNow, ran: t >= at(9) ? 6 : 0, waiting: pgWait }) +
+    program(DASH, { calls: ['socket()', 'connect()'], now: t < at(10) ? -1 : t < 36 ? 0 : t < at(11) ? 1 : 2, waiting: t >= 36 && t < at(11) }) +
+    socket('pg', t >= at(1) ? '10.0.0.9:5432' : 'new socket', t >= at(2) ? 'takes callers' : '', [], { lit: t < at(3) }) +
+    (t >= at(4) ? socket('app', 'app’s socket', t >= at(6) ? 'joined to 8' : 'not joined', t >= 32 && t < 33 ? [['reply', GREEN]] : []) : '') +
+    (t >= at(6) ? socket('new1', 'socket 8', 'for the app', t >= 25 && t < at(8) + 1.2 ? [['bytes', TEAL]] : [], { lit: t < at(7) }) : '') +
+    (t >= at(10) ? socket('dash', 'dashboard’s socket', t >= at(11) ? 'joined to 9' : 'not joined') : '') +
+    (t >= at(11) ? socket('new2', 'socket 9', 'for the dashboard', [], { lit: true }) : '') +
+    (t >= at(6) ? tie('app', 'new1') : '') + (t >= at(11) + 1 ? tie('dash', 'new2', TEAL, 800) : '') +
+    fly(t, 16.6, 19.4, [mid('app'), 700], [mid('pg'), 700], 'join?', INK) + fly(t, 23.6, 25, [mid('app'), 690], [mid('new1'), 690], 'bytes', TEAL) +
+    fly(t, at(8) + 1.2, at(8) + 2.6, [mid('new1'), 690], [800, 200], 'bytes', TEAL) + fly(t, 30.4, 32, [mid('new1'), 690], [mid('app'), 690], 'reply') +
+    fly(t, 33, 34.2, [mid('app'), 690], [220, 300], 'reply') + fly(t, 36.2, 38, [mid('dash'), 700], [mid('pg'), 700], 'join?', INK) + caption(t, caps));
+} };
+
+const SPEED = .5814;
+const film = FILMS[location.hash.slice(1)] || FILMS.recap;
+const show = t => { document.body.innerHTML = film.draw(t % film.seconds); };
+let playing = true;
+window.__duration = film.seconds / SPEED;
+window.__seek = t => { playing = false; show(t * SPEED); };
+const play = ms => { if (playing) { show(ms / 1000 * SPEED); requestAnimationFrame(play); } };
+play(0);
+</script>
