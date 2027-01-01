@@ -2,7 +2,7 @@
 //
 // Differences from Java worth knowing:
 //   * Java instance methods are virtual by default; in C++ you must say `virtual` to get
-//     dynamic dispatch (section 4 of the README). walkAround/eatStuff/clone are virtual here.
+//     dynamic dispatch (section 5 of the README). walkAround/eatStuff/clone are virtual here.
 //   * Java `protected final` on a method: C++ `final` only applies to VIRTUAL functions. A
 //     non-virtual function cannot be overridden anyway (a subclass can only hide it), so
 //     changeName/getName are simply protected and non-virtual.
