@@ -1,6 +1,6 @@
 # WebSocket — the forget-proof refresher
 
-🔙 [Back to Refreshers](./README.md) · [Dense catalog](../curriculum/08-problem-solutions/tool-catalog.md) · [Module](../curriculum/00-networking-foundations/02-communication-paradigms/README.md)
+🔙 [Back to Refreshers](./README.md) · [Dense catalog](../problem-solutions/tool-catalog.md) · [Module](../curriculum/00-networking-foundations/02-communication-paradigms/README.md)
 
 > **The hook**: **HTTP is letters; WebSocket is a phone call.** You dial once, then both sides talk whenever they want, over one open line.
 
