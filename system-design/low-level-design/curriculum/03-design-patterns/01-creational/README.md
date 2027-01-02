@@ -297,12 +297,16 @@ The thought behind the definition: a fixed sequence of steps, where some steps d
 - **the instinct:** each part is an object, so construct the ones you need where you need them
 
 ```python
+from threading import Lock
+
 class SlipPrinter:                               # paper, at entry
+    _printing = Lock()                           # one for all printers: two gates must not print the same barcode
     def __init__(self, slips): self.slips = slips
     def issue(self, plate, hour):
-        barcode = f"BAR-{len(self.slips) + 1}"
-        self.slips[barcode] = (plate, hour)
-        return barcode
+        with self._printing:
+            barcode = f"BAR-{len(self.slips) + 1}"
+            self.slips[barcode] = (plate, hour)
+            return barcode
 
 class SlipFormatter:                             # paper, at entry
     def message(self, key): return f"printed slip, barcode {key}"
@@ -508,7 +512,7 @@ PAPER = TicketingRecord(SlipPrinter(slips), SlipFormatter(), BarcodeScanner(slip
 
 > **Tradeoff (the ledger entry):** Abstract Factory costs an interface plus one implementation per family, and a new product kind edits them all; accepted when a mismatched family is a real bug and families arrive more often than kinds.
 
-> *"At exit the driver must see each charge and the total. Paper prints that, paperless texts it. Who decides what a bill says, once, and leaves each form to decide how it reads?"*
+> *"At exit the driver must see each charge and the total. Paper prints that, paperless texts it. How do you make sure that both always show the same charges?"*
 
 ---
 
@@ -2477,51 +2481,342 @@ if __name__ == "__main__":
 
 > **Tradeoff (the ledger entry):** Singleton costs hidden coupling, shared test state and a class that cannot be substituted; accepted only for a true one-per-process resource, and even then prefer one instance made by wiring.
 
-> *"A city has 30 identical floors. Reading one floor's layout from the architect's file takes 400 ms."*
+> *"The lot has 30 floors, all with the same layout. Reading a single layout from the architect's file takes 400 ms. How do you get 30 separate floors without reading the file 30 times?"*
 
 ---
 
 ## 5. Prototype
 
-- **the instinct:** load the layout for every floor: 30 loads, 12 seconds
-- **next instinct:** load once, copy the object
+- To run a snippet: save each part under its name in one folder, then `python3 main.py`
+
+### First, read the file for every floor
+
+- **the instinct:** each floor needs a layout, so read the file each time
 
 ```python
-import copy
+# ========== floor_layout.json : the architect's file ==========
+{"A1": "regular", "A2": "ev"}
+
+
+# ========== spots.py : the spots from Phase 2 ==========
+from abc import ABC, abstractmethod
+
+class Parkable(ABC):                             # interface: a vehicle can park here
+    @abstractmethod
+    def assign(self, vehicle): ...
+
+class Chargeable(ABC):                           # interface: can charge a vehicle
+    @abstractmethod
+    def charge(self): ...
+
+class RegularSpot(Parkable):
+    def __init__(self): self.vehicle = None
+    def assign(self, vehicle): self.vehicle = vehicle
+
+class EvSpot(Parkable, Chargeable):              # holds any spot, and adds charging to it
+    def __init__(self, inner: Parkable): self._inner = inner
+    def assign(self, vehicle):
+        self._inner.assign(vehicle)
+        self.charge()
+    def charge(self): print("charging")
+
+
+# ========== floors.py : the floor, and how its layout is read ==========
+import json
+import time
+
+from spots import EvSpot, RegularSpot
+
+SPOTS = {"regular": RegularSpot, "ev": lambda: EvSpot(RegularSpot())}
+
+def read_layout(path):
+    print(f"reading {path}")
+    time.sleep(0.4)                              # a real drawing is big and slow to read; this tiny one is not
+    with open(path) as file:
+        kinds = json.load(file)                  # {"A1": "regular", "A2": "ev"}
+    return {spot_id: SPOTS[kind]() for spot_id, kind in kinds.items()}
 
 class Floor:
     def __init__(self, name, spots):
         self.name = name
         self.spots = spots                       # spot id -> spot
 
-template = Floor("template", {"A1": RegularSpot(), "A2": EvSpot(RegularSpot())})
 
-second = copy.copy(template)                     # shallow
-second.spots.pop("A1")
-print("A1" in template.spots)                    # False: the template lost a spot too
+# ========== main.py : build 30 floors ==========
+import time
+
+from floors import Floor, read_layout
+
+start = time.time()
+lot = [Floor(f"F{n}", read_layout("floor_layout.json"))     # reading floor_layout.json   <- printed 30 times
+       for n in range(1, 31)]
+print(f"{len(lot)} floors in {time.time() - start:.0f} s")  # 30 floors in 12 s
 ```
 
-- <a id="problem-shallow-copy"></a>**why that breaks:**
-  - a shallow copy copies the **reference**: both floors share one dict
-  - the name is independent, which is why the bug is easy to miss
-- **the solution:** copy what is mutable, and keep the template private
+- **the problem left: the same file is read 30 times**
+  - making a `Floor` is instant; reading the layout for it takes the 400 ms
+  - all 30 reads give the same answer
+
+### Read it once, copy the floor
+
+- **the solution:** read the file for one floor, the **template**, and copy that floor in memory
 
 ```python
-class FloorTemplates:                            # GoF's "prototype manager"
+# ========== floor_layout.json : the architect's file ==========
+{"A1": "regular", "A2": "ev"}
+
+
+# ========== spots.py : the spots from Phase 2 ==========
+from abc import ABC, abstractmethod
+
+class Parkable(ABC):                             # interface: a vehicle can park here
+    @abstractmethod
+    def assign(self, vehicle): ...
+
+class Chargeable(ABC):                           # interface: can charge a vehicle
+    @abstractmethod
+    def charge(self): ...
+
+class RegularSpot(Parkable):
+    def __init__(self): self.vehicle = None
+    def assign(self, vehicle): self.vehicle = vehicle
+
+class EvSpot(Parkable, Chargeable):              # holds any spot, and adds charging to it
+    def __init__(self, inner: Parkable): self._inner = inner
+    def assign(self, vehicle):
+        self._inner.assign(vehicle)
+        self.charge()
+    def charge(self): print("charging")
+
+
+# ========== floors.py : the floor, and how its layout is read ==========
+import copy
+import json
+import time
+
+from spots import EvSpot, RegularSpot
+
+SPOTS = {"regular": RegularSpot, "ev": lambda: EvSpot(RegularSpot())}
+
+def read_layout(path):
+    print(f"reading {path}")
+    time.sleep(0.4)                              # a real drawing is big and slow to read; this tiny one is not
+    with open(path) as file:
+        kinds = json.load(file)                  # {"A1": "regular", "A2": "ev"}
+    return {spot_id: SPOTS[kind]() for spot_id, kind in kinds.items()}
+
+class Floor:
+    def __init__(self, name, spots):
+        self.name = name
+        self.spots = spots                       # spot id -> spot
+
+def copy_floor(template, name):                  # NEW: copies a floor that is already in memory
+    floor = copy.copy(template)                  # shallow: a new Floor, but the same spots dict
+    floor.name = name
+    return floor
+
+
+# ========== main.py : build 30 floors ==========
+import time
+
+from floors import Floor, copy_floor, read_layout
+
+start = time.time()
+template = Floor("template", read_layout("floor_layout.json"))   # NEW: reading floor_layout.json   <- printed once
+lot = [copy_floor(template, f"F{n}") for n in range(1, 31)]      # NEW: 30 copies, no reading
+print(f"{len(lot)} floors in {time.time() - start:.1f} s")       # 30 floors in 0.4 s
+
+first, second = lot[0], lot[1]
+first.spots.pop("A1")                            # close A1 on the first floor only
+print("A1" in second.spots)                      # False   <- the second floor lost it too
+```
+
+- <a id="problem-shallow-copy"></a>**the problem left: the copies share their spots**
+  - `copy.copy` copies only the `Floor` itself: all 30 floors point to the **same** `spots` dict
+  - so closing A1 on the first floor closes it on all 30
+  - this is easy to miss: print the floors and you see F1, F2, F3..., so they look like separate floors
+
+### Copy everything the floor holds
+
+- **the solution:** `copy.deepcopy`, which also copies the dict and the spots in it
+
+```python
+# ========== floor_layout.json : the architect's file ==========
+{"A1": "regular", "A2": "ev"}
+
+
+# ========== spots.py : the spots from Phase 2 ==========
+from abc import ABC, abstractmethod
+
+class Parkable(ABC):                             # interface: a vehicle can park here
+    @abstractmethod
+    def assign(self, vehicle): ...
+
+class Chargeable(ABC):                           # interface: can charge a vehicle
+    @abstractmethod
+    def charge(self): ...
+
+class RegularSpot(Parkable):
+    def __init__(self): self.vehicle = None
+    def assign(self, vehicle): self.vehicle = vehicle
+
+class EvSpot(Parkable, Chargeable):              # holds any spot, and adds charging to it
+    def __init__(self, inner: Parkable): self._inner = inner
+    def assign(self, vehicle):
+        self._inner.assign(vehicle)
+        self.charge()
+    def charge(self): print("charging")
+
+
+# ========== floors.py : the floor, and how its layout is read ==========
+import copy
+import json
+import time
+
+from spots import EvSpot, RegularSpot
+
+SPOTS = {"regular": RegularSpot, "ev": lambda: EvSpot(RegularSpot())}
+
+def read_layout(path):
+    print(f"reading {path}")
+    time.sleep(0.4)                              # a real drawing is big and slow to read; this tiny one is not
+    with open(path) as file:
+        kinds = json.load(file)                  # {"A1": "regular", "A2": "ev"}
+    return {spot_id: SPOTS[kind]() for spot_id, kind in kinds.items()}
+
+class Floor:
+    def __init__(self, name, spots):
+        self.name = name
+        self.spots = spots                       # spot id -> spot
+
+# GONE: copy_floor
+class FloorTemplates:                            # NEW: keeps one template per kind of floor (GoF's "prototype manager")
     def __init__(self): self._templates = {}
-    def register(self, key, floor): self._templates[key] = copy.deepcopy(floor)
+
+    def register(self, key, floor):              # keeps its own copy, so nobody can change the template later
+        self._templates[key] = copy.deepcopy(floor)
+
     def create(self, key, name):
-        floor = copy.deepcopy(self._templates[key])
+        floor = copy.deepcopy(self._templates[key])   # NEW: deep: a new Floor, with its own dict and its own spots
         floor.name = name
         return floor
 
-template = Floor("template", {"A1": RegularSpot(), "A2": EvSpot(RegularSpot())})
+
+# ========== main.py : build 30 floors ==========
+import time
+
+from floors import Floor, FloorTemplates, read_layout
+
+start = time.time()
 floors = FloorTemplates()
-floors.register("standard", template)
-first, second = floors.create("standard", "F1"), floors.create("standard", "F2")
-first.spots.pop("A1")
-print("A1" in second.spots)                      # True
+floors.register("standard", Floor("template", read_layout("floor_layout.json")))   # reading floor_layout.json   <- printed once
+lot = [floors.create("standard", f"F{n}") for n in range(1, 31)]                   # 30 copies, no reading
+print(f"{len(lot)} floors in {time.time() - start:.1f} s")                         # 30 floors in 0.4 s
+
+first, second = lot[0], lot[1]
+first.spots.pop("A1")                            # close A1 on the first floor only
+print("A1" in second.spots)                      # True   <- the second floor kept its own
 ```
+
+- **Why it is called a prototype:** the word means "first form", the original that others are copied from
+  - here it is the registered `Floor` **object**, not the `Floor` class: F1 to F30 are copies of it, and only the name differs
+  - it is not a rough trial version, as in everyday use: it is a complete floor, with its full layout
+- **the new problem: the store knows what is inside a floor**
+  - `create(key, name)` sets `floor.name` itself, so `FloorTemplates` is coupled to `Floor`
+  - give floors a `level`, and `FloorTemplates` has to change too, though it only stores templates
+  - it can store nothing but floors: templates of signs would need a second class
+
+### Let the floor copy itself
+
+- **the solution:** the floor gets a `clone()`, and the store only calls it
+
+```python
+# ========== floor_layout.json : the architect's file ==========
+{"A1": "regular", "A2": "ev"}
+
+
+# ========== spots.py : the spots from Phase 2 ==========
+from abc import ABC, abstractmethod
+
+class Parkable(ABC):                             # interface: a vehicle can park here
+    @abstractmethod
+    def assign(self, vehicle): ...
+
+class Chargeable(ABC):                           # interface: can charge a vehicle
+    @abstractmethod
+    def charge(self): ...
+
+class RegularSpot(Parkable):
+    def __init__(self): self.vehicle = None
+    def assign(self, vehicle): self.vehicle = vehicle
+
+class EvSpot(Parkable, Chargeable):              # holds any spot, and adds charging to it
+    def __init__(self, inner: Parkable): self._inner = inner
+    def assign(self, vehicle):
+        self._inner.assign(vehicle)
+        self.charge()
+    def charge(self): print("charging")
+
+
+# ========== floors.py : the floor, and how its layout is read ==========
+import copy
+import json
+import time
+
+from spots import EvSpot, RegularSpot
+
+SPOTS = {"regular": RegularSpot, "ev": lambda: EvSpot(RegularSpot())}
+
+def read_layout(path):
+    print(f"reading {path}")
+    time.sleep(0.4)                              # a real drawing is big and slow to read; this tiny one is not
+    with open(path) as file:
+        kinds = json.load(file)                  # {"A1": "regular", "A2": "ev"}
+    return {spot_id: SPOTS[kind]() for spot_id, kind in kinds.items()}
+
+class Floor:
+    def __init__(self, name, spots):
+        self.name = name
+        self.spots = spots                       # spot id -> spot
+
+    def clone(self, name):                       # NEW: the floor copies itself: it knows what a copy has to change
+        floor = copy.deepcopy(self)
+        floor.name = name
+        return floor
+
+class Templates:                                 # NEW name: it knows nothing about floors now
+    def __init__(self): self._templates = {}
+
+    def register(self, key, template):           # keeps its own copy, so nobody can change the template later
+        self._templates[key] = copy.deepcopy(template)
+
+    def create(self, key, **details):            # NEW: passes the details on, without looking at them
+        return self._templates[key].clone(**details)
+
+
+# ========== main.py : build 30 floors ==========
+import time
+
+from floors import Floor, Templates, read_layout
+
+start = time.time()
+floors = Templates()
+floors.register("standard", Floor("template", read_layout("floor_layout.json")))   # reading floor_layout.json   <- printed once
+lot = [floors.create("standard", name=f"F{n}") for n in range(1, 31)]              # NEW: name= goes on to Floor.clone
+print(f"{len(lot)} floors in {time.time() - start:.1f} s")                         # 30 floors in 0.4 s
+
+first, second = lot[0], lot[1]
+first.spots.pop("A1")                            # close A1 on the first floor only
+print("A1" in second.spots)                      # True   <- the second floor kept its own
+```
+
+- Give floors a `level` now, and only `Floor` changes
+- To store templates of signs, give `Sign` a `clone()`; `Templates` stays as it is
+- **Does adding `clone()` to `Floor` violate [OCP](../../01-solid-principles/README.md#2-o--openclosed-principle-ocp)? No:**
+  - **no working code is edited:** `clone()` sits beside `__init__`, which does not change by a line
+    - "the old behaviour stays the same" is not enough: a new `elif` in `fee()` keeps the old rates too, but it edits a working method, so every rate must be tested again
+  - **it happens once:** 30 floors or 300, `clone()` is not touched again
+    - a `to_sms()`, then a `to_pdf()`, then a `to_html()` would reopen `Floor` for every new format; that belongs in a class per format
 
 **Definition.** Make a new object by **copying a configured one** instead of building it from scratch.
 
@@ -2593,60 +2888,178 @@ print("A1" in second.spots)                      # True
 
 Phase 2's final code, with this module's lessons applied. Each is marked with `# >>>`.
 
+- **Entry is one call**, `entry.enter(...)`: take the spot, let the lane admit the vehicle, issue the ticket
+  - if the lane refuses, the spot is given back
+- **Exit is one call**, `weekday.leave(...)`: find the visit, free the spot, work out the charges, send the bill
+  - whether to bill charging comes from the spot, so no caller can forget to say it
+
 | Lesson | Applied here | Verdict |
 | :--- | :--- | :--- |
-| Simple factory | none | **declined**: each lane already knows its kind |
+| Simple factory | none for vehicles: each lane already knows its kind | **declined** |
 | Factory Method | `CarLane`, `BikeLane`, `TruckLane` build their own vehicle | **used**: each lane has its own equipment and vehicle |
-| Abstract Factory | `Ticketing` hands out a matching issuer, formatter and reader | **used**: mixed parts strand a car at exit |
-| Builder | keyword-only arguments on `ExitGate` | the lesson, **no builder class** |
-| Singleton | `assemble()` makes one `ParkingLot` for all lanes | **declined**: one by wiring |
-| Prototype | floors copied from one loaded layout | **used**: loading is expensive |
+| Abstract Factory | `Ticketing` is handed over whole, and now also supplies the bill's builder | **used**: a paperless lot can neither scan a slip nor print a bill |
+| GoF Builder | `write_bill` with `SlipBuilder` or `SmsBuilder` | **used**: the same charges, in two forms |
+| Keyword arguments | `ExitDesk` takes two `PricingRule`s | **used**: they cannot trade places |
+| Fluent builder | none: no settings arrive one at a time | **declined** |
+| Singleton | `main` builds one `ParkingLot` and hands it to both desks | **declined**, but two of its lessons stay: no copies, and a lock around the lot's own work |
+| Prototype | `Floor.clone()` and `Templates` | **used**: the layout file is read once for all floors |
 
 <details>
 <summary><b>The final code</b></summary>
 
+- To run it: save each part under its name in one folder, then `python3 main.py`
+- Phase 2's `ExitGate` became `ExitDesk`; its `admit_all` is left out, because no fleet arrives here
+
 ```python
-import copy
-import threading
+# ========== floor_layout.json : the architect's file ==========
+{"A1": "regular", "A2": "ev"}
+
+
+# ========== pricing.py : what parking and charging cost ==========
 from abc import ABC, abstractmethod
-from typing import Protocol
 
 class PricingRule(ABC):
     @abstractmethod
     def fee(self, hours): ...
+    @abstractmethod
+    def detail(self, hours): ...                 # how the fee was worked out, for the bill
 
 class Hourly(PricingRule):
     def __init__(self, rate): self.rate = rate
     def fee(self, hours): return hours * self.rate
+    def detail(self, hours): return f"{hours} h x Rs {self.rate}"
 
 class Flat(PricingRule):
     def __init__(self, price): self.price = price
     def fee(self, hours): return self.price
+    def detail(self, hours): return "flat rate"
 
 class Charging(PricingRule):
-    def __init__(self, kw, per_kwh):
-        self.kw = kw
-        self.per_kwh = per_kwh
-    def fee(self, hours): return hours * self.kw * self.per_kwh
+    def __init__(self, kw, per_kwh): self.per_hour = kw * per_kwh
+    def fee(self, hours): return hours * self.per_hour
+    def detail(self, hours): return f"{hours} h x Rs {self.per_hour}"
 
-class Parkable(ABC):
+
+# ========== spots.py : the spots from Phase 2 ==========
+from abc import ABC, abstractmethod
+
+class Parkable(ABC):                             # interface: a vehicle can park here
     @abstractmethod
     def assign(self, vehicle): ...
+    @abstractmethod
+    def vacate(self): ...
 
-class Chargeable(ABC):
+class Chargeable(ABC):                           # interface: can charge a vehicle
     @abstractmethod
     def charge(self): ...
 
 class RegularSpot(Parkable):
     def __init__(self): self.vehicle = None
     def assign(self, vehicle): self.vehicle = vehicle
+    def vacate(self): self.vehicle = None
 
-class EvSpot(Parkable, Chargeable):
+class EvSpot(Parkable, Chargeable):              # holds any spot, and adds charging to it
     def __init__(self, inner: Parkable): self._inner = inner
     def assign(self, vehicle):
         self._inner.assign(vehicle)
         self.charge()
+    def vacate(self): self._inner.vacate()
     def charge(self): print("charging")
+
+
+# ========== floors.py : the floor, and how its layout is read ==========
+import copy
+import json
+import time
+
+from spots import EvSpot, RegularSpot
+
+SPOTS = {"regular": RegularSpot, "ev": lambda: EvSpot(RegularSpot())}
+
+def read_layout(path):
+    time.sleep(0.4)                              # a real drawing is big and slow to read; this tiny one is not
+    with open(path) as file:
+        kinds = json.load(file)                  # {"A1": "regular", "A2": "ev"}
+    return {spot_id: SPOTS[kind]() for spot_id, kind in kinds.items()}
+
+# >>> PROTOTYPE: the file is read for one floor; every other floor is a clone of it
+class Floor:
+    def __init__(self, name, spots):
+        self.name = name
+        self.spots = spots                       # spot id -> spot
+
+    def clone(self, name):                       # the floor knows what a copy has to change
+        floor = copy.deepcopy(self)
+        floor.name = name
+        return floor
+
+class Templates:                                 # knows nothing about floors
+    def __init__(self): self._templates = {}
+    def register(self, key, template): self._templates[key] = copy.deepcopy(template)
+    def create(self, key, **details): return self._templates[key].clone(**details)
+
+
+# ========== parking_lot.py : who is parked where ==========
+from threading import Lock
+
+# >>> SINGLETON DECLINED: no get(); main builds one lot and hands it over
+# >>> two of its lessons stay: no copies, and a lock around the lot's own work
+class ParkingLot:
+    def __init__(self, floors):
+        self._spots = {f"{floor.name}-{spot_id}": spot
+                       for floor in floors for spot_id, spot in floor.spots.items()}
+        self._taken = set()
+        self._changing = Lock()
+
+    def __copy__(self): raise TypeError("the lot cannot be copied")
+    def __deepcopy__(self, memo): raise TypeError("the lot cannot be copied")
+
+    def take(self, spot_id):
+        with self._changing:                     # checking and taking happen as one step
+            if spot_id in self._taken:
+                raise ValueError(f"{spot_id} is taken")
+            spot = self._spots[spot_id]
+            self._taken.add(spot_id)
+            return spot
+
+    def free(self, spot_id):
+        with self._changing:
+            spot = self._spots[spot_id]
+            spot.vacate()
+            self._taken.remove(spot_id)
+            return spot
+
+
+# ========== gates.py : the entry gates from Phase 2 ==========
+from threading import Lock
+from typing import Protocol
+
+from spots import Parkable
+
+class Admitting(Protocol):
+    def admit(self, spot: Parkable, vehicle): ...
+
+class EntryGate:
+    def admit(self, spot: Parkable, vehicle): spot.assign(vehicle)
+
+class CountingGate:                              # holds any gate, and counts what passes through it
+    def __init__(self, inner: Admitting):
+        self._inner = inner
+        self._entries = 0
+        self._counting = Lock()
+
+    @property
+    def entries(self): return self._entries
+
+    def admit(self, spot, vehicle):
+        with self._counting: self._entries += 1
+        self._inner.admit(spot, vehicle)
+
+
+# ========== lanes.py : one class per kind of lane ==========
+from abc import ABC, abstractmethod
+
+from gates import Admitting
 
 class Vehicle:
     def __init__(self, plate): self.plate = plate
@@ -2655,65 +3068,15 @@ class Car(Vehicle): pass
 class Bike(Vehicle): pass
 class Truck(Vehicle): pass
 
-# >>> SINGLETON DECLINED: an ordinary class; assemble() makes just one
-class ParkingLot:
-    def __init__(self, spots):
-        self._free = dict(spots)
-        self._lock = threading.Lock()
-
-    def take(self, spot_id):
-        with self._lock:
-            if spot_id not in self._free:
-                raise ValueError(f"{spot_id} is taken")
-            return self._free.pop(spot_id)
-
-    def free(self, spot_id, spot):
-        with self._lock:
-            self._free[spot_id] = spot
-
-# >>> PROTOTYPE: load the layout once, deep-copy it per floor
-def load_layout():                               # stands for the slow parse of the architect's file
-    return {"A1": RegularSpot(), "A2": EvSpot(RegularSpot())}
-
-def copy_floor(layout, floor):
-    return {f"{floor}-{spot_id}": spot for spot_id, spot in copy.deepcopy(layout).items()}
-
-class Admitting(Protocol):
-    def admit(self, spot: Parkable, vehicle): ...
-    def admit_all(self, arrivals): ...
-
-class EntryGate:
-    def admit(self, spot: Parkable, vehicle):
-        spot.assign(vehicle)
-    def admit_all(self, arrivals):
-        for spot, vehicle in arrivals:
-            self.admit(spot, vehicle)
-
-class CountingGate:
-    def __init__(self, inner: Admitting):
-        self._inner = inner
-        self._entries = 0
-
-    @property
-    def entries(self): return self._entries
-
-    def admit(self, spot, vehicle):
-        self._entries += 1
-        self._inner.admit(spot, vehicle)
-
-    def admit_all(self, arrivals):
-        self._entries += len(arrivals)
-        self._inner.admit_all(arrivals)
-
 class Weighbridge:
-    def tonnes(self, plate): return 9            # stands for the hardware
+    def tonnes(self, plate): return 15 if plate == "KA-99" else 9    # stands for the hardware
 
 # >>> FACTORY METHOD: admit is written once; each lane lets in and builds its own
 class EntryLane(ABC):
     def __init__(self, gate: Admitting):
         self.gate = gate
 
-    def admit(self, spot: Parkable, plate):
+    def admit(self, spot, plate):
         if not plate: raise ValueError("no plate")
         self.let_in(plate)
         vehicle = self.create_vehicle(plate)
@@ -2721,10 +3084,10 @@ class EntryLane(ABC):
         return vehicle
 
     @abstractmethod
-    def let_in(self, plate): ...
+    def let_in(self, plate): ...                 # this lane's equipment
 
     @abstractmethod
-    def create_vehicle(self, plate): ...
+    def create_vehicle(self, plate): ...         # the factory method
 
 class CarLane(EntryLane):
     def let_in(self, plate): print("barrier lifts")
@@ -2739,135 +3102,273 @@ class TruckLane(EntryLane):
         super().__init__(gate)
         self.weighbridge = weighbridge
     def let_in(self, plate):
-        if self.weighbridge.tonnes(plate) > 12: raise ValueError("too heavy")
+        if self.weighbridge.tonnes(plate) > 12: raise ValueError(f"{plate} is too heavy")
     def create_vehicle(self, plate): return Truck(plate)
 
-class Notifier(Protocol):
-    def notify(self, driver, message): ...
 
-class ConsoleNotifier:
-    def notify(self, driver, message): print(f"{driver}: {message}")
+# ========== bills.py : what a bill says, and how each form words it ==========
+from abc import ABC, abstractmethod
 
-class Ticket:
-    def __init__(self, driver, hours, charging=False):
-        self.driver = driver
-        self.hours = hours
-        self.charging = charging
+class Bill:
+    def __init__(self, visit, end, parking, charging=None):      # two PricingRules; no charging on a regular spot
+        hours = end - visit.start
+        self.plate, self.start, self.end = visit.plate, visit.start, end
+        self.parking = (parking.detail(hours), parking.fee(hours))
+        self.charging = (charging.detail(hours), charging.fee(hours)) if charging else None
+        self.total = self.parking[1] + (self.charging[1] if self.charging else 0)
 
-class ReceiptFormatter:
-    def render(self, ticket, fee):
-        extra = " + charging" if ticket.charging else ""
-        return f"{ticket.hours} h{extra}, Rs {fee}"
+# >>> BUILDER: write_bill decides which lines a bill has; each builder decides how they read
+class BillBuilder(ABC):
+    @abstractmethod
+    def visit(self, bill): ...
+    @abstractmethod
+    def parking(self, detail, amount): ...
+    @abstractmethod
+    def charging(self, detail, amount): ...
+    @abstractmethod
+    def total(self, amount): ...
+    @abstractmethod
+    def proof(self, key): ...
+
+class SlipBuilder(BillBuilder):
+    def __init__(self): self.lines = []
+    def visit(self, bill): self.lines += [bill.plate, f"{bill.start}:00 to {bill.end}:00"]
+    def parking(self, detail, amount): self.lines.append(f"Parking   {detail} = Rs {amount}")
+    def charging(self, detail, amount): self.lines.append(f"Charging  {detail} = Rs {amount}")
+    def total(self, amount): self.lines.append(f"TOTAL Rs {amount}")
+    def proof(self, key): self.lines.append(f"[barcode {key}]")
+    def result(self): return "\n".join(self.lines)
+
+class SmsBuilder(BillBuilder):
+    def __init__(self): self.parts = []
+    def visit(self, bill): self.parts.append(f"{bill.plate} {bill.start}:00-{bill.end}:00")
+    def parking(self, detail, amount): self.parts.append(f"Parking {detail} = Rs {amount}")
+    def charging(self, detail, amount): self.parts.append(f"Charging {detail} = Rs {amount}")
+    def total(self, amount): self.parts.append(f"Total Rs {amount}")
+    def proof(self, key): self.parts.append(f"lot.example/r/{key}")
+    def result(self): return "; ".join(self.parts)
+
+def write_bill(builder, bill, key):              # the director
+    builder.visit(bill)
+    builder.parking(*bill.parking)
+    if bill.charging: builder.charging(*bill.charging)
+    builder.total(bill.total)
+    builder.proof(key)
+    return builder.result()
+
+
+# ========== ticketing.py : paper or paperless ==========
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from threading import Lock
+
+from bills import SlipBuilder, SmsBuilder
+
+@dataclass(frozen=True)
+class Visit:                                     # what entry records, and exit needs back
+    plate: str
+    spot_id: str
+    start: int
+
+class Slips:                                     # paper's records, shared by its printers and scanners
+    def __init__(self):
+        self._visits = {}
+        self._printed = 0
+        self._changing = Lock()
+
+    def add(self, visit):
+        with self._changing:                     # two gates can never print the same barcode
+            self._printed += 1
+            barcode = f"BAR-{self._printed}"
+            self._visits[barcode] = visit
+            return barcode
+
+    def remove(self, barcode):                   # a slip works once
+        with self._changing: return self._visits.pop(barcode)
 
 class SlipPrinter:                               # paper, at entry
     def __init__(self, slips): self.slips = slips
-    def issue(self, plate, hour):
-        barcode = f"BAR-{len(self.slips) + 1}"
-        self.slips[barcode] = (plate, hour)
-        return barcode
+    def issue(self, visit): return self.slips.add(visit)
 
 class SlipFormatter:                             # paper, at entry
     def message(self, key): return f"printed slip, barcode {key}"
 
 class BarcodeScanner:                            # paper, at exit
     def __init__(self, slips): self.slips = slips
-    def read(self, barcode): return self.slips[barcode]
+    def read(self, barcode): return self.slips.remove(barcode)
 
 class PlateRecorder:                             # paperless, at entry
     def __init__(self, visits): self.visits = visits
-    def issue(self, plate, hour):
-        self.visits[plate] = hour
-        return plate
+    def issue(self, visit):
+        self.visits[visit.plate] = visit
+        return visit.plate
 
 class SmsFormatter:                              # paperless, at entry
     def message(self, key): return f"SMS, {key} entered"
 
 class PlateCamera:                               # paperless, at exit
     def __init__(self, visits): self.visits = visits
-    def read(self, plate): return plate, self.visits[plate]
+    def read(self, plate): return self.visits.pop(plate)
 
-# >>> ABSTRACT FACTORY: one system hands out parts that match
+# >>> ABSTRACT FACTORY: one system hands out parts that match, now including the bill's form
 class Ticketing(ABC):
     @abstractmethod
     def issuer(self): ...                        # records the entry
     @abstractmethod
-    def formatter(self): ...                     # words what the driver gets
+    def formatter(self): ...                     # words what the driver gets at entry
     @abstractmethod
     def reader(self): ...                        # finds the record at exit
+    @abstractmethod
+    def bill_builder(self): ...                  # words the bill at exit; a new one per bill
 
 class PaperTicketing(Ticketing):
-    def __init__(self): self._slips = {}         # shared by this family's parts
+    def __init__(self): self._slips = Slips()
     def issuer(self): return SlipPrinter(self._slips)
     def formatter(self): return SlipFormatter()
     def reader(self): return BarcodeScanner(self._slips)
+    def bill_builder(self): return SlipBuilder()
 
 class PaperlessTicketing(Ticketing):
     def __init__(self): self._visits = {}
     def issuer(self): return PlateRecorder(self._visits)
     def formatter(self): return SmsFormatter()
     def reader(self): return PlateCamera(self._visits)
+    def bill_builder(self): return SmsBuilder()
 
-class ExitGate:
-    # >>> BUILDER'S LESSON: keyword-only, so two PricingRules cannot trade places
-    def __init__(self, *, rule: PricingRule, charging: PricingRule, formatter, notifier: Notifier):
-        self.rule = rule
-        self.charging = charging
-        self.formatter = formatter
-        self.notifier = notifier
 
-    def release(self, ticket):
-        fee = self.rule.fee(ticket.hours)
-        if ticket.charging:
-            fee += self.charging.fee(ticket.hours)
-        self.notifier.notify(ticket.driver, self.formatter.render(ticket, fee))
-        return fee
+# ========== desks.py : one call to enter, one call to leave ==========
+from typing import Protocol
 
-def enter(issuer, formatter, plate, hour):
-    key = issuer.issue(plate, hour)
-    ConsoleNotifier().notify(plate, formatter.message(key))   # stands for printer or phone
-    return key
+from bills import Bill, write_bill
+from parking_lot import ParkingLot
+from pricing import PricingRule
+from spots import Chargeable
+from ticketing import Ticketing, Visit
 
-def leave(reader, gate, shown, hour, charging=False):
-    plate, since = reader.read(shown)            # shown: a barcode, or the plate
-    return gate.release(Ticket(plate, hour - since, charging))
+class Notifier(Protocol):
+    def notify(self, driver, message): ...
 
-# >>> SINGLETON DECLINED: "one" is decided here, and everyone is handed the same object
-def assemble(system: Ticketing, floors=("F1", "F2")):
-    layout = load_layout()                       # once
-    lot = ParkingLot({k: v for f in floors for k, v in copy_floor(layout, f).items()})
+class ConsoleNotifier:                           # stands for the printer or the phone
+    def notify(self, driver, message): print(f"to {driver}:\n{message}")
+
+# >>> SINGLETON'S WAY OUT: both desks are handed the lot; neither fetches it
+# >>> ABSTRACT FACTORY: and both are handed the whole system, never its loose parts
+class EntryDesk:
+    def __init__(self, lot: ParkingLot, ticketing: Ticketing, notifier: Notifier):
+        self._lot = lot
+        self._issuer = ticketing.issuer()
+        self._formatter = ticketing.formatter()
+        self._notifier = notifier
+
+    def enter(self, lane, spot_id, plate, hour):
+        spot = self._lot.take(spot_id)
+        try:
+            lane.admit(spot, plate)
+        except ValueError:
+            self._lot.free(spot_id)              # the lane refused it, so the spot goes back
+            raise
+        key = self._issuer.issue(Visit(plate, spot_id, hour))
+        self._notifier.notify(plate, self._formatter.message(key))
+        return key
+
+class ExitDesk:                                  # Phase 2's ExitGate, now handed the lot and the ticketing
+    # >>> BUILDER'S OTHER LESSON: keyword-only, so the two PricingRules cannot trade places
+    def __init__(self, *, lot: ParkingLot, ticketing: Ticketing,
+                 parking: PricingRule, charging: PricingRule, notifier: Notifier):
+        self._lot = lot
+        self._ticketing = ticketing
+        self._reader = ticketing.reader()
+        self._parking = parking
+        self._charging = charging
+        self._notifier = notifier
+
+    def leave(self, shown, hour):                # shown: a barcode, or the plate
+        visit = self._reader.read(shown)
+        spot = self._lot.free(visit.spot_id)
+        charging = self._charging if isinstance(spot, Chargeable) else None    # the spot says it, not the caller
+        bill = Bill(visit, hour, self._parking, charging)
+        self._notifier.notify(visit.plate, write_bill(self._ticketing.bill_builder(), bill, shown))
+        return bill.total
+
+
+# ========== main.py : builds everything once, and hands it over ==========
+from desks import ConsoleNotifier, EntryDesk, ExitDesk
+from floors import Floor, Templates, read_layout
+from gates import CountingGate, EntryGate
+from lanes import BikeLane, CarLane, TruckLane, Weighbridge
+from parking_lot import ParkingLot
+from pricing import Charging, Flat, Hourly
+from ticketing import PaperTicketing
+
+if __name__ == "__main__":
+    templates = Templates()
+    templates.register("standard", Floor("template", read_layout("floor_layout.json")))    # the only read
+    lot = ParkingLot([templates.create("standard", name=f"F{n}") for n in (1, 2)])         # the only lot
+
+    ticketing = PaperTicketing()                 # the one choice; PaperlessTicketing() changes slip, reader and bill together
+    notifier = ConsoleNotifier()
+    power = Charging(kw=5, per_kwh=10)
+
+    entry = EntryDesk(lot, ticketing, notifier)
+    weekday = ExitDesk(lot=lot, ticketing=ticketing, parking=Hourly(20), charging=power, notifier=notifier)
+    weekend = ExitDesk(lot=lot, ticketing=ticketing, parking=Flat(100), charging=power, notifier=notifier)
+
     gate_1 = CountingGate(EntryGate())
     gate_2 = CountingGate(EntryGate())
     car_lane = CarLane(gate_1)
     bike_lane = BikeLane(gate_1)
     truck_lane = TruckLane(gate_2, Weighbridge())
-    desk = (system.issuer(), system.formatter(), system.reader())
-    power = Charging(kw=5, per_kwh=10)
-    gate = ExitGate(rule=Hourly(20), charging=power,
-                    formatter=ReceiptFormatter(), notifier=ConsoleNotifier())
-    weekend = ExitGate(rule=Flat(100), charging=power,
-                       formatter=ReceiptFormatter(), notifier=ConsoleNotifier())
-    return lot, car_lane, bike_lane, truck_lane, gate_1, gate_2, desk, gate, weekend
 
-(lot, car_lane, bike_lane, truck_lane,
- gate_1, gate_2, (issuer, formatter, reader), gate, weekend) = assemble(PaperTicketing())
+    first = entry.enter(car_lane, "F1-A1", "KA-01", hour=10)     # a regular spot
+    weekday.leave(first, hour=13)                                # Rs 60
 
-spot = lot.take("F1-A1")
-car_lane.admit(spot, "KA-01")                    # barrier lifts
-first = enter(issuer, formatter, "KA-01", hour=9)       # slip, BAR-1
-leave(reader, gate, first, hour=12)                     # KA-01: 3 h, Rs 60
-lot.free("F1-A1", spot)                                 # the next car can have it
+    second = entry.enter(car_lane, "F1-A2", "KA-02", hour=10)    # an EV spot
+    weekend.leave(second, hour=13)                               # Rs 250: nobody had to say it was charging
 
-car_lane.admit(lot.take("F1-A2"), "KA-02")     # barrier lifts, charging
-truck_lane.admit(lot.take("F2-A1"), "KA-11")   # weighed, parked
-second = enter(issuer, formatter, "KA-02", hour=10)     # slip, BAR-2
-leave(reader, weekend, second, hour=13, charging=True)  # KA-02: 3 h + charging, Rs 250
+    try:
+        entry.enter(truck_lane, "F2-A1", "KA-99", hour=14)       # 15 tonnes
+    except ValueError as e:
+        print(e)                                                 # KA-99 is too heavy
 
-try:
-    lot.take("F2-A1")                            # the truck is still in it
-except ValueError as e:
-    print(e)                                     # F2-A1 is taken
+    entry.enter(bike_lane, "F2-A1", "KA-11", hour=14)            # so F2-A1 is still free for the bike
 
-print(gate_1.entries + gate_2.entries)           # 3
+    try:
+        entry.enter(car_lane, "F2-A1", "KA-03", hour=15)
+    except ValueError as e:
+        print(e)                                                 # F2-A1 is taken
+
+    print(gate_1.entries + gate_2.entries)                       # 3: the refused truck and car are not counted
+```
+
+**Output:**
+
+```text
+barrier lifts
+to KA-01:
+printed slip, barcode BAR-1
+to KA-01:
+KA-01
+10:00 to 13:00
+Parking   3 h x Rs 20 = Rs 60
+TOTAL Rs 60
+[barcode BAR-1]
+barrier lifts
+charging
+to KA-02:
+printed slip, barcode BAR-2
+to KA-02:
+KA-02
+10:00 to 13:00
+Parking   flat rate = Rs 100
+Charging  3 h x Rs 50 = Rs 150
+TOTAL Rs 250
+[barcode BAR-2]
+KA-99 is too heavy
+side gate opens
+to KA-11:
+printed slip, barcode BAR-3
+F2-A1 is taken
+3
 ```
 
 </details>
